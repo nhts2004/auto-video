@@ -1,0 +1,74 @@
+import { useEffect } from 'react'
+import { useProjectStore } from '../state/useProjectStore'
+import { usePlaybackStore } from '../state/usePlaybackStore'
+import TopToolbar from '../components/Panels/TopToolbar'
+import LeftAssets from '../components/Panels/LeftAssets'
+import CanvasStage from '../components/CanvasStage/CanvasStage'
+import RightInspector from '../components/Panels/RightInspector'
+import Timeline from '../components/Timeline/Timeline'
+
+export default function Studio() {
+  const { project, createNewProject } = useProjectStore()
+  const { isPlaying, currentTimeMs, setCurrentTime } = usePlaybackStore()
+
+  // Create a new project if none exists
+  useEffect(() => {
+    if (!project) {
+      createNewProject()
+    }
+  }, [project, createNewProject])
+
+  // Playback loop
+  useEffect(() => {
+    if (!isPlaying) return
+
+    const interval = setInterval(() => {
+      setCurrentTime(currentTimeMs + 16.67) // ~60fps
+    }, 16.67)
+
+    return () => clearInterval(interval)
+  }, [isPlaying, currentTimeMs, setCurrentTime])
+
+  if (!project) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="text-center">
+          <h2 className="text-xl font-semibold text-gray-900 mb-2">No Project</h2>
+          <p className="text-gray-600">Create a new project to get started</p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="h-full flex flex-col">
+      {/* Top Toolbar */}
+      <TopToolbar />
+      
+      {/* Main Content Area */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Left Panel - Assets */}
+        <div className="w-80 border-r border-gray-200 bg-white">
+          <LeftAssets />
+        </div>
+        
+        {/* Center - Canvas */}
+        <div className="flex-1 flex flex-col">
+          <div className="flex-1 bg-gray-100 relative">
+            <CanvasStage />
+          </div>
+          
+          {/* Timeline */}
+          <div className="h-64 border-t border-gray-200 bg-white">
+            <Timeline />
+          </div>
+        </div>
+        
+        {/* Right Panel - Inspector */}
+        <div className="w-80 border-l border-gray-200 bg-white">
+          <RightInspector />
+        </div>
+      </div>
+    </div>
+  )
+}
