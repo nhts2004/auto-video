@@ -10,6 +10,11 @@ export default function TopToolbar() {
   }
 
   const handleOpenProject = async () => {
+    if (!window.ipcRenderer?.openProject) {
+      console.warn('Open project is only available in the desktop app.')
+      return
+    }
+
     try {
       const projectData = await window.ipcRenderer.openProject()
       if (projectData) {
@@ -23,7 +28,12 @@ export default function TopToolbar() {
 
   const handleSaveProject = async () => {
     if (!project) return
-    
+
+    if (!window.ipcRenderer?.saveProject) {
+      console.warn('Save project is only available in the desktop app.')
+      return
+    }
+
     try {
       const filePath = await window.ipcRenderer.saveProject(project)
       if (filePath) {
@@ -35,6 +45,11 @@ export default function TopToolbar() {
   }
 
   const handleImportAssets = async () => {
+    if (!window.ipcRenderer?.importAssets) {
+      console.warn('Use the Assets panel to import files when running in the browser.')
+      return
+    }
+
     try {
       const paths = await window.ipcRenderer.importAssets()
       if (paths.length > 0) {
@@ -48,7 +63,12 @@ export default function TopToolbar() {
 
   const handleExportMP4 = async () => {
     if (!project) return
-    
+
+    if (!window.ipcRenderer?.startRender) {
+      console.warn('Video export is only available in the desktop app.')
+      return
+    }
+
     try {
       const result = await window.ipcRenderer.startRender({
         project,
@@ -64,7 +84,12 @@ export default function TopToolbar() {
 
   const handleExportFCPXML = async () => {
     if (!project) return
-    
+
+    if (!window.ipcRenderer?.exportFCPXML) {
+      console.warn('FCPXML export is only available in the desktop app.')
+      return
+    }
+
     try {
       const filePath = await window.ipcRenderer.exportFCPXML({
         project,

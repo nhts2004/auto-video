@@ -2,14 +2,52 @@ import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import { Project, TextClip, ImageClip, AudioClip, Track, createDefaultProject } from '../core/projectSchema'
 
+export interface ImportedAsset {
+  id: string
+  name: string
+  url: string
+  mimeType?: string
+  size?: number
+  file?: File
+  originalPath?: string
+}
+
+const getAssetKey = (asset: ImportedAsset) => {
+  if (asset.originalPath) {
+    return asset.originalPath
+  }
+
+  if (asset.file) {
+    return `${asset.file.name}:${asset.file.size}`
+  }
+
+  if (asset.size) {
+    return `${asset.name}:${asset.size}`
+  }
+
+  return asset.url
+}
+
+const revokeAssetUrls = (assets: ImportedAsset[]) => {
+  if (typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') {
+    return
+  }
+
+  for (const asset of assets) {
+    if (asset.url.startsWith('blob:')) {
+      URL.revokeObjectURL(asset.url)
+    }
+  }
+}
+
 interface ProjectState {
   project: Project | null
   selectedClipIds: string[]
   currentTimeMs: number
   isPlaying: boolean
-  imageAssets: string[]
-  audioAssets: string[]
-  subtitleAssets: string[]
+  imageAssets: ImportedAsset[]
+  audioAssets: ImportedAsset[]
+  subtitleAssets: ImportedAsset[]
 
   // Actions
   setProject: (project: Project | null) => void
@@ -17,9 +55,9 @@ interface ProjectState {
   updateProject: (updates: Partial<Project>) => void
 
   // Asset management
-  addImageAssets: (paths: string[]) => void
-  addAudioAssets: (paths: string[]) => void
-  addSubtitleAssets: (paths: string[]) => void
+  addImageAssets: (assets: ImportedAsset[]) => void
+  addAudioAssets: (assets: ImportedAsset[]) => void
+  addSubtitleAssets: (assets: ImportedAsset[]) => void
 
   // Clip management
   addClip: (trackId: string, clip: TextClip | ImageClip | AudioClip) => void
@@ -51,14 +89,21 @@ interface ProjectState {
   getClipsAtTime: (timeMs: number) => (TextClip | ImageClip | AudioClip)[]
 }
 
-const mergeUnique = (existing: string[], incoming: string[]) => {
-  const next = new Set(existing)
-  for (const path of incoming) {
-    if (path) {
-      next.add(path)
+const mergeUniqueAssets = (existing: ImportedAsset[], incoming: ImportedAsset[]) => {
+  const seen = new Set(existing.map(getAssetKey))
+  const result = existing.slice()
+
+  for (const asset of incoming) {
+    const key = getAssetKey(asset)
+    if (seen.has(key)) {
+      continue
     }
+
+    result.push(asset)
+    seen.add(key)
   }
-  return Array.from(next)
+
+  return result
 }
 
 export const useProjectStore = create<ProjectState>()(
@@ -73,14 +118,18 @@ export const useProjectStore = create<ProjectState>()(
 
     setProject: (project) => set({ project }),
 
-    createNewProject: () => set({
-      project: createDefaultProject(),
-      selectedClipIds: [],
-      currentTimeMs: 0,
-      isPlaying: false,
-      imageAssets: [],
-      audioAssets: [],
-      subtitleAssets: [],
+    createNewProject: () => set((state) => {
+      revokeAssetUrls(state.imageAssets)
+      revokeAssetUrls(state.audioAssets)
+      revokeAssetUrls(state.subtitleAssets)
+
+      state.project = createDefaultProject()
+      state.selectedClipIds = []
+      state.currentTimeMs = 0
+      state.isPlaying = false
+      state.imageAssets = []
+      state.audioAssets = []
+      state.subtitleAssets = []
     }),
 
     updateProject: (updates) => set((state) => {
@@ -89,16 +138,16 @@ export const useProjectStore = create<ProjectState>()(
       }
     }),
 
-    addImageAssets: (paths) => set((state) => {
-      state.imageAssets = mergeUnique(state.imageAssets, paths)
+    addImageAssets: (assets) => set((state) => {
+      state.imageAssets = mergeUniqueAssets(state.imageAssets, assets)
     }),
 
-    addAudioAssets: (paths) => set((state) => {
-      state.audioAssets = mergeUnique(state.audioAssets, paths)
+    addAudioAssets: (assets) => set((state) => {
+      state.audioAssets = mergeUniqueAssets(state.audioAssets, assets)
     }),
 
-    addSubtitleAssets: (paths) => set((state) => {
-      state.subtitleAssets = mergeUnique(state.subtitleAssets, paths)
+    addSubtitleAssets: (assets) => set((state) => {
+      state.subtitleAssets = mergeUniqueAssets(state.subtitleAssets, assets)
     }),
 
     addClip: (trackId, clip) => set((state) => {

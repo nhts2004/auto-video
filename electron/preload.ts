@@ -39,7 +39,7 @@ contextBridge.exposeInMainWorld('ipcRenderer', {
 // Type definitions for the exposed API
 declare global {
   interface Window {
-    ipcRenderer: {
+    ipcRenderer?: {
       openProject: () => Promise<any>
       saveProject: (project: any) => Promise<string | null>
       importAssets: () => Promise<string[]>
