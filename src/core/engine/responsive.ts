@@ -68,9 +68,6 @@ export function fitToAspectRatio(
   targetHeight: number,
   fit: 'cover' | 'contain' | 'fill' = 'contain'
 ): { x: number; y: number; width: number; height: number } {
-  const contentRatio = contentWidth / contentHeight
-  const targetRatio = targetWidth / targetHeight
-  
   let scale: number
   let x: number
   let y: number
@@ -115,8 +112,8 @@ export function createResponsiveTransform(
   outputHeight: number,
   elementX: number,
   elementY: number,
-  elementWidth: number,
-  elementHeight: number
+  _elementWidth: number,
+  _elementHeight: number
 ): Transform {
   const scaleX = outputWidth / baseWidth
   const scaleY = outputHeight / baseHeight

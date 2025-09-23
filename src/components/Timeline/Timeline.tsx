@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { DEFAULT_CLIP_DURATION_MS, DEFAULT_TIMELINE_DURATION_MS } from '../../core/constants'
+import { DEFAULT_CLIP_DURATION_MS, MIN_TIMELINE_DURATION_MS } from '../../core/constants'
 import type { AssetDragData } from '../../lib/dragDrop'
 import { placeAssetOnTimeline } from '../../lib/placeAsset'
 import type { Track } from '../../core/projectSchema'
@@ -9,6 +9,14 @@ import Ruler from './Ruler'
 import ClipsTrack from './ClipsTrack'
 import Waveform from './Waveform'
 import { partitionFilesByType } from '../../lib/assetImport'
+import { useTimelineStore, TIMELINE_MAX_ZOOM, TIMELINE_MIN_ZOOM } from '../../state/useTimelineStore'
+import { formatTimeWithMs } from '../../core/engine/time'
+
+const TRACK_META: Record<Track['kind'], { icon: string; label: string; hint: string }> = {
+  video: { icon: '🎞️', label: 'Video', hint: 'Drop images or motion graphics here' },
+  audio: { icon: '🔊', label: 'Audio', hint: 'Drop music or narration here' },
+  text: { icon: '🔤', label: 'Captions', hint: 'Drop SRT files or create text' },
+}
 
 export default function Timeline() {
   const {
@@ -24,7 +32,12 @@ export default function Timeline() {
     audioAssets,
     subtitleAssets,
   } = useProjectStore()
-  const { currentTimeMs, seekTo, setDuration } = usePlaybackStore()
+  const { currentTimeMs, seekTo, setDuration, durationMs } = usePlaybackStore()
+  const { zoom, setZoom, zoomIn, zoomOut, resetZoom, baseMsPerPixel } = useTimelineStore()
+
+  const msPerPixel = baseMsPerPixel / zoom
+  const effectiveDuration = Math.max(durationMs, MIN_TIMELINE_DURATION_MS)
+  const timelineWidthPx = Math.max(1, effectiveDuration / msPerPixel)
 
   const handleTimelineClick = (timeMs: number) => {
     seekTo(timeMs)
@@ -35,8 +48,8 @@ export default function Timeline() {
   }
 
   const commitDuration = useCallback((endMs: number) => {
-    setDuration(Math.max(endMs, currentTimeMs))
-  }, [currentTimeMs, setDuration])
+    setDuration(Math.max(endMs, effectiveDuration))
+  }, [effectiveDuration, setDuration])
 
   const handleAssetDrop = useCallback(async (
     track: Track,
@@ -55,7 +68,7 @@ export default function Timeline() {
       project,
       asset: imported,
       assetKind: asset.assetKind,
-      startMs: dropStartMs,
+      startMs: Math.max(0, dropStartMs),
       targetTrackKind: track.kind,
       appendClip: appendClipToTrack,
       selectClip,
@@ -95,7 +108,7 @@ export default function Timeline() {
           project,
           asset,
           assetKind: kind,
-          startMs: Math.max(0, Math.min(DEFAULT_TIMELINE_DURATION_MS, dropStartMs + offset)),
+          startMs: Math.max(0, dropStartMs + offset),
           targetTrackKind: track.kind,
           appendClip: appendClipToTrack,
           selectClip,
@@ -148,6 +161,16 @@ export default function Timeline() {
     return `${track.kind} clip`
   }, [getAssetById])
 
+  const onWheelZoom = (event: React.WheelEvent<HTMLDivElement>) => {
+    if (!event.ctrlKey && !event.metaKey) return
+    event.preventDefault()
+    if (event.deltaY > 0) {
+      zoomOut()
+    } else {
+      zoomIn()
+    }
+  }
+
   if (!project) {
     return (
       <div className="h-full flex items-center justify-center text-gray-500">
@@ -157,40 +180,82 @@ export default function Timeline() {
   }
 
   return (
-    <div className="h-full flex flex-col bg-slate-950/70 backdrop-blur">
-      {/* Ruler */}
-      <div className="h-10 border-b border-slate-800 bg-slate-900/80 flex items-center px-4">
-        <Ruler
-          duration={DEFAULT_TIMELINE_DURATION_MS}
-          currentTime={currentTimeMs}
-          onSeek={handleTimelineClick}
-        />
+    <div className="h-full min-h-0 flex flex-col bg-slate-950/80 backdrop-blur">
+      <div className="h-14 px-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
+        <div className="flex items-center space-x-3">
+          <span className="text-sm font-semibold uppercase tracking-widest text-slate-300">Timeline</span>
+          <button
+            type="button"
+            onClick={zoomOut}
+            className="px-2 py-1 rounded bg-slate-800 text-slate-200 text-xs hover:bg-slate-700"
+          >
+            –
+          </button>
+          <input
+            type="range"
+            min={TIMELINE_MIN_ZOOM}
+            max={TIMELINE_MAX_ZOOM}
+            step={0.05}
+            value={zoom}
+            onChange={(event) => setZoom(parseFloat(event.target.value))}
+            className="w-40 accent-primary-500"
+          />
+          <button
+            type="button"
+            onClick={zoomIn}
+            className="px-2 py-1 rounded bg-slate-800 text-slate-200 text-xs hover:bg-slate-700"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            onClick={resetZoom}
+            className="text-xs px-2 py-1 rounded border border-slate-700 text-slate-300 hover:border-primary-400"
+          >
+            Fit
+          </button>
+        </div>
+        <div className="flex items-center text-xs text-slate-400 space-x-6 font-mono">
+          <span>Playhead {formatTimeWithMs(currentTimeMs)}</span>
+          <span>Duration {formatTimeWithMs(effectiveDuration)}</span>
+        </div>
       </div>
 
-      {/* Tracks */}
-      <div className="flex-1 overflow-y-auto">
-        {project.tracks.map((track) => (
-          <div key={track.id} className="border-b border-gray-100">
-            <div className="h-12 flex items-center px-4 bg-slate-900/70 border-b border-slate-800 text-slate-200">
-              <div className="flex items-center space-x-2">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold ${
-                  track.kind === 'video' ? 'bg-blue-500/20 text-blue-300' :
-                  track.kind === 'audio' ? 'bg-emerald-500/20 text-emerald-300' :
-                  'bg-purple-500/20 text-purple-300'
-                }`}>
-                  {track.kind === 'video' ? '🎞️' : track.kind === 'audio' ? '🔊' : '🔤'}
+      <div className="flex-1 min-h-0 flex overflow-hidden" onWheel={onWheelZoom}>
+        <div className="w-48 shrink-0 border-r border-slate-800 bg-slate-900/60">
+          <div className="h-12 border-b border-slate-800 flex items-center px-3 text-xs uppercase tracking-widest text-slate-500">
+            Tracks
+          </div>
+          {project.tracks.map((track) => {
+            const meta = TRACK_META[track.kind]
+            return (
+              <div
+                key={track.id}
+                className="h-24 border-b border-slate-800 px-3 flex flex-col justify-center space-y-1"
+              >
+                <div className="flex items-center space-x-2 text-slate-200">
+                  <span className="text-lg" aria-hidden>{meta.icon}</span>
+                  <span className="font-semibold text-sm">{meta.label}</span>
                 </div>
-                <div>
-                  <span className="text-sm font-semibold capitalize tracking-wide">
-                    {track.kind} Track
-                  </span>
-                  <p className="text-xs text-slate-400">Drop {track.kind === 'audio' ? 'audio waveforms' : track.kind === 'video' ? 'images & video frames' : 'captions'} here</p>
-                </div>
+                <p className="text-xs text-slate-500 leading-snug">{meta.hint}</p>
               </div>
-            </div>
+            )
+          })}
+        </div>
 
-            <div className="h-20 bg-slate-900/60">
+        <div className="flex-1 min-w-0 overflow-auto relative">
+          <div className="min-w-full" style={{ width: `${timelineWidthPx}px` }}>
+            <div className="sticky top-0 z-10">
+              <Ruler
+                duration={effectiveDuration}
+                currentTime={currentTimeMs}
+                onSeek={handleTimelineClick}
+                msPerPixel={msPerPixel}
+              />
+            </div>
+            {project.tracks.map((track) => (
               <ClipsTrack
+                key={track.id}
                 track={track}
                 currentTime={currentTimeMs}
                 selectedClipIds={selectedClipIds}
@@ -198,16 +263,18 @@ export default function Timeline() {
                 onAssetDrop={handleAssetDrop}
                 onFilesDrop={handleFilesDrop}
                 getClipLabel={resolveClipLabel}
+                msPerPixel={msPerPixel}
+                timelineWidth={timelineWidthPx}
+                durationMs={effectiveDuration}
               />
-            </div>
+            ))}
           </div>
-        ))}
+        </div>
       </div>
 
-      {/* Waveform (if audio track exists) */}
       {project.tracks.some(track => track.kind === 'audio') && (
-        <div className="h-24 border-t border-gray-200">
-          <Waveform />
+        <div className="h-24 border-t border-slate-900 bg-slate-950/90">
+          <Waveform width={timelineWidthPx} msPerPixel={msPerPixel} />
         </div>
       )}
     </div>

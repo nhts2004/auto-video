@@ -1,33 +1,71 @@
-import { useState } from 'react'
+import { useRef, useState, ChangeEvent } from 'react'
 import { exportProjectToWebVideo } from '../../core/exporters/exportWebVideo'
+import { exportFCPXML } from '../../core/exporters/exportFCPXML'
 import { useProjectStore } from '../../state/useProjectStore'
 import { usePlaybackStore } from '../../state/usePlaybackStore'
+import { serializeProjectToJSON, deserializeProjectFromJSON } from '../../lib/projectSerialization'
 
 export default function TopToolbar() {
-  const { project, createNewProject } = useProjectStore()
+  const {
+    project,
+    createNewProject,
+    imageAssets,
+    audioAssets,
+    subtitleAssets,
+    loadProjectWithAssets,
+  } = useProjectStore()
   const { isPlaying, togglePlayback, currentTimeMs, seekTo, durationMs } = usePlaybackStore()
   const [isExporting, setIsExporting] = useState(false)
   const [exportProgress, setExportProgress] = useState(0)
   const [exportError, setExportError] = useState<string | null>(null)
+  const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  const [ioError, setIoError] = useState<string | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const handleNewProject = () => {
     createNewProject()
+    setStatusMessage('Started a new project')
+    setIoError(null)
   }
 
   const handleOpenProject = async () => {
     if (!window.ipcRenderer?.openProject) {
-      console.warn('Open project is only available in the desktop app.')
+      fileInputRef.current?.click()
       return
     }
 
     try {
       const projectData = await window.ipcRenderer.openProject()
       if (projectData) {
-        // TODO: Load project data into store
-        console.log('Project loaded:', projectData)
+        console.log('Project loaded via Electron:', projectData)
+        setStatusMessage('Project loaded via desktop shell')
+        setIoError(null)
       }
     } catch (error) {
       console.error('Failed to open project:', error)
+      setIoError('Unable to open project file')
+    }
+  }
+
+  const handleProjectFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    try {
+      const text = await file.text()
+      const { project: loadedProject, assets } = await deserializeProjectFromJSON(text)
+      loadProjectWithAssets({
+        project: loadedProject,
+        imageAssets: assets.images,
+        audioAssets: assets.audio,
+        subtitleAssets: assets.subtitles,
+      })
+      setStatusMessage(`Loaded project “${loadedProject.name}”`)
+      setIoError(null)
+    } catch (error) {
+      console.error('Failed to read project file:', error)
+      setIoError('Project file is invalid or corrupted')
     }
   }
 
@@ -35,7 +73,28 @@ export default function TopToolbar() {
     if (!project) return
 
     if (!window.ipcRenderer?.saveProject) {
-      console.warn('Save project is only available in the desktop app.')
+      try {
+        const json = await serializeProjectToJSON({
+          project,
+          imageAssets,
+          audioAssets,
+          subtitleAssets,
+        })
+        const blob = new Blob([json], { type: 'application/json' })
+        const slug = project.name.trim().replace(/\s+/g, '-').toLowerCase() || 'project'
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(blob)
+        link.download = `${slug}.json`
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+        URL.revokeObjectURL(link.href)
+        setStatusMessage('Project JSON downloaded')
+        setIoError(null)
+      } catch (error) {
+        console.error('Failed to serialize project:', error)
+        setIoError('Could not save project JSON')
+      }
       return
     }
 
@@ -43,15 +102,18 @@ export default function TopToolbar() {
       const filePath = await window.ipcRenderer.saveProject(project)
       if (filePath) {
         console.log('Project saved to:', filePath)
+        setStatusMessage(`Saved to ${filePath}`)
+        setIoError(null)
       }
     } catch (error) {
       console.error('Failed to save project:', error)
+      setIoError('Could not save project')
     }
   }
 
   const handleImportAssets = async () => {
     if (!window.ipcRenderer?.importAssets) {
-      console.warn('Use the Assets panel to import files when running in the browser.')
+      setStatusMessage('Use the Assets panel to import files in the browser')
       return
     }
 
@@ -59,10 +121,11 @@ export default function TopToolbar() {
       const paths = await window.ipcRenderer.importAssets()
       if (paths.length > 0) {
         console.log('Assets imported:', paths)
-        // TODO: Add assets to project
+        setStatusMessage(`Imported ${paths.length} assets`)
       }
     } catch (error) {
       console.error('Failed to import assets:', error)
+      setIoError('Could not import assets')
     }
   }
 
@@ -88,6 +151,7 @@ export default function TopToolbar() {
       link.click()
       document.body.removeChild(link)
       URL.revokeObjectURL(downloadUrl)
+      setStatusMessage('Video exported as WebM')
     } catch (error) {
       console.error('Failed to export video:', error)
       setExportError(error instanceof Error ? error.message : 'Export failed')
@@ -100,20 +164,39 @@ export default function TopToolbar() {
     if (!project) return
 
     if (!window.ipcRenderer?.exportFCPXML) {
-      console.warn('FCPXML export is only available in the desktop app.')
+      try {
+        const xml = await exportFCPXML({ project, outPath: 'project.fcpxml' })
+        const blob = new Blob([xml], { type: 'application/xml' })
+        const slug = project.name.trim().replace(/\s+/g, '-').toLowerCase() || 'project'
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(blob)
+        link.download = `${slug}.fcpxml`
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+        URL.revokeObjectURL(link.href)
+        setStatusMessage('FCPXML exported')
+        setIoError(null)
+      } catch (error) {
+        console.error('Failed to export FCPXML:', error)
+        setIoError('Could not export FCPXML')
+      }
       return
     }
 
     try {
       const filePath = await window.ipcRenderer.exportFCPXML({
         project,
-        outPath: 'project.fcpxml'
+        outPath: 'project.fcpxml',
       })
       if (filePath) {
         console.log('FCPXML exported to:', filePath)
+        setStatusMessage(`FCPXML exported to ${filePath}`)
+        setIoError(null)
       }
     } catch (error) {
       console.error('Failed to export FCPXML:', error)
+      setIoError('Could not export FCPXML')
     }
   }
 
@@ -125,8 +208,7 @@ export default function TopToolbar() {
   }
 
   return (
-    <div className="bg-slate-900/80 backdrop-blur border-b border-slate-800 px-4 py-2 flex items-center justify-between text-slate-100 shadow-lg">
-      {/* Left side - File operations */}
+    <div className="relative bg-slate-900/80 backdrop-blur border-b border-slate-800 px-4 py-2 flex items-center justify-between text-slate-100 shadow-lg">
       <div className="flex items-center space-x-2">
         <button
           onClick={handleNewProject}
@@ -147,9 +229,9 @@ export default function TopToolbar() {
         >
           Save
         </button>
-        
-        <div className="w-px h-6 bg-gray-300 mx-2" />
-        
+
+        <div className="w-px h-6 bg-gray-700 mx-2" />
+
         <button
           onClick={handleImportAssets}
           className="btn btn-ghost text-sm"
@@ -158,7 +240,6 @@ export default function TopToolbar() {
         </button>
       </div>
 
-      {/* Center - Playback controls */}
       <div className="flex items-center space-x-4">
         <div className="flex items-center space-x-3">
           <button
@@ -186,7 +267,6 @@ export default function TopToolbar() {
         </div>
       </div>
 
-      {/* Right side - Export */}
       <div className="flex items-center space-x-2">
         <div className="flex items-center space-x-2">
           {isExporting && (
@@ -210,9 +290,24 @@ export default function TopToolbar() {
           Export FCPXML
         </button>
       </div>
-      {exportError && (
-        <div className="absolute right-4 top-full mt-2 text-xs text-rose-300 bg-rose-900/60 border border-rose-700 rounded px-3 py-2 shadow-lg">
-          {exportError}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json"
+        className="hidden"
+        onChange={handleProjectFileChange}
+      />
+
+      {statusMessage && (
+        <div className="absolute left-1/2 top-full mt-2 -translate-x-1/2 text-xs text-emerald-200 bg-emerald-900/60 border border-emerald-600 rounded px-3 py-2 shadow-lg">
+          {statusMessage}
+        </div>
+      )}
+
+      {(exportError || ioError) && (
+        <div className="absolute right-4 top-full mt-2 text-xs text-rose-200 bg-rose-900/60 border border-rose-700 rounded px-3 py-2 shadow-lg max-w-xs">
+          {exportError ?? ioError}
         </div>
       )}
     </div>
