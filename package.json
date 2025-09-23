@@ -6,7 +6,7 @@
   "homepage": "./",
   "type": "module",
   "scripts": {
-    "dev": "pnpm run dev:electron",
+    "dev": "pnpm run dev:web",
     "build": "vite build && electron-builder",
     "build:renderer": "vite build",
     "build:electron": "electron-builder",

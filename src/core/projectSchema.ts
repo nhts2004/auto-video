@@ -37,13 +37,17 @@ export const ClipBaseZ = z.object({
 export const ImageClipZ = ClipBaseZ.extend({
   type: z.literal("image"),
   src: z.string(),
+  assetId: z.string().optional(),
   fit: z.enum(["cover", "contain", "fill"]).default("cover"),
+  width: z.number().default(640),
+  height: z.number().default(360),
   transform: TransformZ
 });
 
 export const TextClipZ = ClipBaseZ.extend({
   type: z.literal("text"),
   text: z.string(),
+  sourceAssetId: z.string().optional(),
   writingMode: z.enum(["horizontal-tb", "vertical-rl"]).default("horizontal-tb"),
   transform: TransformZ,
   style: TextStyleZ
@@ -52,6 +56,7 @@ export const TextClipZ = ClipBaseZ.extend({
 export const AudioClipZ = ClipBaseZ.extend({
   type: z.literal("audio"),
   src: z.string(),
+  assetId: z.string().optional(),
   gainDb: z.number().default(0)
 });
 

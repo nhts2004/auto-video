@@ -1,15 +1,15 @@
 import { useEffect } from 'react'
 import { useProjectStore } from '../state/useProjectStore'
-import { usePlaybackStore } from '../state/usePlaybackStore'
 import TopToolbar from '../components/Panels/TopToolbar'
 import LeftAssets from '../components/Panels/LeftAssets'
 import CanvasStage from '../components/CanvasStage/CanvasStage'
 import RightInspector from '../components/Panels/RightInspector'
 import Timeline from '../components/Timeline/Timeline'
+import PlaybackTicker from '../components/Playback/PlaybackTicker'
+import AudioPlayback from '../components/Playback/AudioPlayback'
 
 export default function Studio() {
   const { project, createNewProject } = useProjectStore()
-  const { isPlaying, currentTimeMs, setCurrentTime } = usePlaybackStore()
 
   // Create a new project if none exists
   useEffect(() => {
@@ -17,17 +17,6 @@ export default function Studio() {
       createNewProject()
     }
   }, [project, createNewProject])
-
-  // Playback loop
-  useEffect(() => {
-    if (!isPlaying) return
-
-    const interval = setInterval(() => {
-      setCurrentTime(currentTimeMs + 16.67) // ~60fps
-    }, 16.67)
-
-    return () => clearInterval(interval)
-  }, [isPlaying, currentTimeMs, setCurrentTime])
 
   if (!project) {
     return (
@@ -41,31 +30,34 @@ export default function Studio() {
   }
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full flex flex-col bg-slate-950 text-slate-100">
+      <PlaybackTicker />
+      <AudioPlayback />
+
       {/* Top Toolbar */}
       <TopToolbar />
-      
+
       {/* Main Content Area */}
       <div className="flex-1 flex overflow-hidden">
         {/* Left Panel - Assets */}
-        <div className="w-80 border-r border-gray-200 bg-white">
+        <div className="w-80 border-r border-slate-800 bg-slate-900/70 backdrop-blur">
           <LeftAssets />
         </div>
-        
+
         {/* Center - Canvas */}
         <div className="flex-1 flex flex-col">
-          <div className="flex-1 bg-gray-100 relative">
+          <div className="flex-1 bg-slate-950 relative">
             <CanvasStage />
           </div>
-          
+
           {/* Timeline */}
-          <div className="h-64 border-t border-gray-200 bg-white">
+          <div className="h-64 border-t border-slate-900">
             <Timeline />
           </div>
         </div>
-        
+
         {/* Right Panel - Inspector */}
-        <div className="w-80 border-l border-gray-200 bg-white">
+        <div className="w-80 border-l border-slate-800 bg-slate-900/70 backdrop-blur">
           <RightInspector />
         </div>
       </div>

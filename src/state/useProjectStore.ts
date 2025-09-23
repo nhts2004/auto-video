@@ -2,14 +2,52 @@ import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import { Project, TextClip, ImageClip, AudioClip, Track, createDefaultProject } from '../core/projectSchema'
 
+export interface ImportedAsset {
+  id: string
+  name: string
+  url: string
+  mimeType?: string
+  size?: number
+  file?: File
+  originalPath?: string
+}
+
+const getAssetKey = (asset: ImportedAsset) => {
+  if (asset.originalPath) {
+    return asset.originalPath
+  }
+
+  if (asset.file) {
+    return `${asset.file.name}:${asset.file.size}`
+  }
+
+  if (asset.size) {
+    return `${asset.name}:${asset.size}`
+  }
+
+  return asset.url
+}
+
+const revokeAssetUrls = (assets: ImportedAsset[]) => {
+  if (typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') {
+    return
+  }
+
+  for (const asset of assets) {
+    if (asset.url.startsWith('blob:')) {
+      URL.revokeObjectURL(asset.url)
+    }
+  }
+}
+
 interface ProjectState {
   project: Project | null
   selectedClipIds: string[]
   currentTimeMs: number
   isPlaying: boolean
-  imageAssets: string[]
-  audioAssets: string[]
-  subtitleAssets: string[]
+  imageAssets: ImportedAsset[]
+  audioAssets: ImportedAsset[]
+  subtitleAssets: ImportedAsset[]
 
   // Actions
   setProject: (project: Project | null) => void
@@ -17,15 +55,16 @@ interface ProjectState {
   updateProject: (updates: Partial<Project>) => void
 
   // Asset management
-  addImageAssets: (paths: string[]) => void
-  addAudioAssets: (paths: string[]) => void
-  addSubtitleAssets: (paths: string[]) => void
+  addImageAssets: (assets: ImportedAsset[]) => void
+  addAudioAssets: (assets: ImportedAsset[]) => void
+  addSubtitleAssets: (assets: ImportedAsset[]) => void
 
   // Clip management
   addClip: (trackId: string, clip: TextClip | ImageClip | AudioClip) => void
   updateClip: (clipId: string, updates: Partial<TextClip | ImageClip | AudioClip>) => void
   removeClip: (clipId: string) => void
   duplicateClip: (clipId: string) => void
+  appendClipToTrack: (kind: Track['kind'], clip: TextClip | ImageClip | AudioClip) => void
 
   // Track management
   addTrack: (track: Omit<Track, 'id'>) => void
@@ -48,17 +87,26 @@ interface ProjectState {
   // Utility
   getClipById: (clipId: string) => TextClip | ImageClip | AudioClip | null
   getTrackById: (trackId: string) => Track | null
+  findTrackByKind: (kind: Track['kind']) => Track | null
   getClipsAtTime: (timeMs: number) => (TextClip | ImageClip | AudioClip)[]
+  getAssetById: (kind: 'image' | 'audio' | 'subtitle', assetId: string) => ImportedAsset | null
 }
 
-const mergeUnique = (existing: string[], incoming: string[]) => {
-  const next = new Set(existing)
-  for (const path of incoming) {
-    if (path) {
-      next.add(path)
+const mergeUniqueAssets = (existing: ImportedAsset[], incoming: ImportedAsset[]) => {
+  const seen = new Set(existing.map(getAssetKey))
+  const result = existing.slice()
+
+  for (const asset of incoming) {
+    const key = getAssetKey(asset)
+    if (seen.has(key)) {
+      continue
     }
+
+    result.push(asset)
+    seen.add(key)
   }
-  return Array.from(next)
+
+  return result
 }
 
 export const useProjectStore = create<ProjectState>()(
@@ -73,14 +121,18 @@ export const useProjectStore = create<ProjectState>()(
 
     setProject: (project) => set({ project }),
 
-    createNewProject: () => set({
-      project: createDefaultProject(),
-      selectedClipIds: [],
-      currentTimeMs: 0,
-      isPlaying: false,
-      imageAssets: [],
-      audioAssets: [],
-      subtitleAssets: [],
+    createNewProject: () => set((state) => {
+      revokeAssetUrls(state.imageAssets)
+      revokeAssetUrls(state.audioAssets)
+      revokeAssetUrls(state.subtitleAssets)
+
+      state.project = createDefaultProject()
+      state.selectedClipIds = []
+      state.currentTimeMs = 0
+      state.isPlaying = false
+      state.imageAssets = []
+      state.audioAssets = []
+      state.subtitleAssets = []
     }),
 
     updateProject: (updates) => set((state) => {
@@ -89,16 +141,16 @@ export const useProjectStore = create<ProjectState>()(
       }
     }),
 
-    addImageAssets: (paths) => set((state) => {
-      state.imageAssets = mergeUnique(state.imageAssets, paths)
+    addImageAssets: (assets) => set((state) => {
+      state.imageAssets = mergeUniqueAssets(state.imageAssets, assets)
     }),
 
-    addAudioAssets: (paths) => set((state) => {
-      state.audioAssets = mergeUnique(state.audioAssets, paths)
+    addAudioAssets: (assets) => set((state) => {
+      state.audioAssets = mergeUniqueAssets(state.audioAssets, assets)
     }),
 
-    addSubtitleAssets: (paths) => set((state) => {
-      state.subtitleAssets = mergeUnique(state.subtitleAssets, paths)
+    addSubtitleAssets: (assets) => set((state) => {
+      state.subtitleAssets = mergeUniqueAssets(state.subtitleAssets, assets)
     }),
 
     addClip: (trackId, clip) => set((state) => {
@@ -108,6 +160,15 @@ export const useProjectStore = create<ProjectState>()(
       if (track) {
         track.clips.push(clip)
       }
+    }),
+
+    appendClipToTrack: (kind, clip) => set((state) => {
+      if (!state.project) return
+
+      const track = state.project.tracks.find((t) => t.kind === kind)
+      if (!track) return
+
+      track.clips.push(clip)
     }),
 
     updateClip: (clipId, updates) => set((state) => {
@@ -225,6 +286,13 @@ export const useProjectStore = create<ProjectState>()(
       return state.project.tracks.find(t => t.id === trackId) || null
     },
 
+    findTrackByKind: (kind) => {
+      const state = get()
+      if (!state.project) return null
+
+      return state.project.tracks.find((track) => track.kind === kind) || null
+    },
+
     getClipsAtTime: (timeMs) => {
       const state = get()
       if (!state.project) return []
@@ -238,6 +306,20 @@ export const useProjectStore = create<ProjectState>()(
         }
       }
       return clips
+    },
+
+    getAssetById: (kind, assetId) => {
+      const state = get()
+
+      if (kind === 'image') {
+        return state.imageAssets.find((asset) => asset.id === assetId) ?? null
+      }
+
+      if (kind === 'audio') {
+        return state.audioAssets.find((asset) => asset.id === assetId) ?? null
+      }
+
+      return state.subtitleAssets.find((asset) => asset.id === assetId) ?? null
     },
   }))
 )
