@@ -51,6 +51,8 @@ export default function ClipsTrack({
   durationMs,
 }: ClipsTrackProps) {
   const updateClip = useProjectStore((state) => state.updateClip)
+  const removeClip = useProjectStore((state) => state.removeClip)
+  const clearSelection = useProjectStore((state) => state.clearSelection)
   const setDuration = usePlaybackStore((state) => state.setDuration)
 
   const handleDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
@@ -184,9 +186,11 @@ export default function ClipsTrack({
     }
   }, [])
 
+  const trackHeightClass = track.kind === 'text' ? 'h-28' : 'h-24'
+
   return (
     <div
-      className="relative h-24 bg-slate-900/40 border-b border-slate-800"
+      className={`relative ${trackHeightClass} bg-slate-900/40 border-b border-slate-800`}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       onPointerDown={(event) => {
@@ -195,6 +199,7 @@ export default function ClipsTrack({
         if (event.button === 0) {
           event.currentTarget.releasePointerCapture?.(event.pointerId)
         }
+        clearSelection()
       }}
       style={{ width: `${timelineWidth}px` }}
     >
@@ -214,7 +219,7 @@ export default function ClipsTrack({
           <div
             key={clip.id}
             data-clip-id={clip.id}
-            className={`absolute top-3 h-[72px] rounded-md border shadow-lg transition-all ${
+            className={`group absolute top-3 h-[72px] rounded-md border shadow-lg transition-all ${
               isSelected
                 ? 'ring-2 ring-primary-400 border-primary-400/70 bg-primary-500/30'
                 : `${getClipTint(clip)} ${isActive ? 'shadow-primary-500/30' : 'shadow-black/30'}`
@@ -224,6 +229,19 @@ export default function ClipsTrack({
               width: `${width}px`,
             }}
           >
+            <button
+              type="button"
+              className={`absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/70 text-xs font-semibold text-slate-200 transition-opacity hover:bg-red-500/80 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 ${
+                isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+              }`}
+              onClick={(event) => {
+                event.stopPropagation()
+                removeClip(clip.id)
+              }}
+              aria-label="Remove clip"
+            >
+              ×
+            </button>
             <div
               className="absolute inset-y-1 left-0 w-2 cursor-ew-resize rounded-l-md bg-black/10"
               onPointerDown={beginInteraction(clip, 'resize-start')}
@@ -249,8 +267,10 @@ export default function ClipsTrack({
       })}
 
       {track.clips.length === 0 && (
-        <div className="absolute inset-0 flex items-center justify-center text-slate-600 text-xs">
-          Drop clips here to start building your sequence
+        <div className="absolute inset-0 flex items-center justify-center text-slate-600 text-xs text-center px-4">
+          {track.kind === 'text'
+            ? 'Drop an SRT file here or double-click a subtitle asset to add captions.'
+            : 'Drop clips here to start building your sequence'}
         </div>
       )}
     </div>

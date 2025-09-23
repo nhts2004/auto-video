@@ -180,7 +180,7 @@ export default function Timeline() {
   }
 
   return (
-    <div className="h-full flex flex-col bg-slate-950/80 backdrop-blur">
+    <div className="h-full min-h-0 flex flex-col bg-slate-950/80 backdrop-blur">
       <div className="h-14 px-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
         <div className="flex items-center space-x-3">
           <span className="text-sm font-semibold uppercase tracking-widest text-slate-300">Timeline</span>
@@ -221,8 +221,8 @@ export default function Timeline() {
         </div>
       </div>
 
-      <div className="flex-1 flex overflow-hidden" onWheel={onWheelZoom}>
-        <div className="w-48 border-r border-slate-800 bg-slate-900/60">
+      <div className="flex-1 min-h-0 flex overflow-hidden" onWheel={onWheelZoom}>
+        <div className="w-48 shrink-0 border-r border-slate-800 bg-slate-900/60">
           <div className="h-12 border-b border-slate-800 flex items-center px-3 text-xs uppercase tracking-widest text-slate-500">
             Tracks
           </div>
@@ -243,7 +243,7 @@ export default function Timeline() {
           })}
         </div>
 
-        <div className="flex-1 overflow-auto relative">
+        <div className="flex-1 min-w-0 overflow-auto relative">
           <div className="min-w-full" style={{ width: `${timelineWidthPx}px` }}>
             <div className="sticky top-0 z-10">
               <Ruler
