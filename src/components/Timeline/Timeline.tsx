@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { DEFAULT_TIMELINE_DURATION_MS } from '../../core/constants'
+import { DEFAULT_CLIP_DURATION_MS, DEFAULT_TIMELINE_DURATION_MS } from '../../core/constants'
 import type { AssetDragData } from '../../lib/dragDrop'
 import { placeAssetOnTimeline } from '../../lib/placeAsset'
 import type { Track } from '../../core/projectSchema'
@@ -8,6 +8,7 @@ import { usePlaybackStore } from '../../state/usePlaybackStore'
 import Ruler from './Ruler'
 import ClipsTrack from './ClipsTrack'
 import Waveform from './Waveform'
+import { partitionFilesByType } from '../../lib/assetImport'
 
 export default function Timeline() {
   const {
@@ -16,6 +17,12 @@ export default function Timeline() {
     selectClip,
     getAssetById,
     appendClipToTrack,
+    addImageAssets,
+    addAudioAssets,
+    addSubtitleAssets,
+    imageAssets,
+    audioAssets,
+    subtitleAssets,
   } = useProjectStore()
   const { currentTimeMs, seekTo, setDuration } = usePlaybackStore()
 
@@ -58,6 +65,88 @@ export default function Timeline() {
       commitDuration(placement.endMs)
     }
   }, [appendClipToTrack, commitDuration, getAssetById, project, selectClip])
+
+  const handleFilesDrop = useCallback(async (
+    track: Track,
+    dropStartMs: number,
+    files: FileList | File[],
+  ) => {
+    if (!project) return
+
+    const partitions = partitionFilesByType(files, {
+      images: imageAssets,
+      audio: audioAssets,
+      subtitles: subtitleAssets,
+    })
+
+    const dropAssets = async (
+      assets: ReturnType<typeof partitionFilesByType>['images'],
+      kind: AssetDragData['assetKind'],
+    ) => {
+      if (assets.length === 0) return
+
+      if (kind === 'image') addImageAssets(assets)
+      if (kind === 'audio') addAudioAssets(assets)
+      if (kind === 'subtitle') addSubtitleAssets(assets)
+
+      let offset = 0
+      for (const asset of assets) {
+        const placement = await placeAssetOnTimeline({
+          project,
+          asset,
+          assetKind: kind,
+          startMs: Math.max(0, Math.min(DEFAULT_TIMELINE_DURATION_MS, dropStartMs + offset)),
+          targetTrackKind: track.kind,
+          appendClip: appendClipToTrack,
+          selectClip,
+        })
+
+        if (placement) {
+          commitDuration(placement.endMs)
+          offset += DEFAULT_CLIP_DURATION_MS
+        }
+      }
+    }
+
+    if (track.kind !== 'audio') {
+      await dropAssets(partitions.images, 'image')
+    }
+
+    if (track.kind === 'audio') {
+      await dropAssets(partitions.audio, 'audio')
+    }
+
+    if (track.kind === 'text') {
+      await dropAssets(partitions.subtitles, 'subtitle')
+    }
+  }, [addAudioAssets, addImageAssets, addSubtitleAssets, appendClipToTrack, audioAssets, commitDuration, imageAssets, project, selectClip, subtitleAssets])
+
+  const resolveClipLabel = useCallback((clip: Track['clips'][number], track: Track) => {
+    if (clip.type === 'image') {
+      const asset = clip.assetId ? getAssetById('image', clip.assetId) : null
+      return asset?.name ?? 'Image'
+    }
+
+    if (clip.type === 'audio') {
+      const asset = clip.assetId ? getAssetById('audio', clip.assetId) : null
+      return asset?.name ?? 'Audio'
+    }
+
+    if (clip.type === 'text') {
+      if (clip.sourceAssetId) {
+        const asset = getAssetById('subtitle', clip.sourceAssetId)
+        if (asset?.name) {
+          return asset.name
+        }
+      }
+
+      const text = clip.text.trim()
+      const lines = text.split(/\n+/)
+      return lines[0]?.slice(0, 32) ?? 'Subtitle'
+    }
+
+    return `${track.kind} clip`
+  }, [getAssetById])
 
   if (!project) {
     return (
@@ -107,6 +196,8 @@ export default function Timeline() {
                 selectedClipIds={selectedClipIds}
                 onClipClick={handleClipClick}
                 onAssetDrop={handleAssetDrop}
+                onFilesDrop={handleFilesDrop}
+                getClipLabel={resolveClipLabel}
               />
             </div>
           </div>

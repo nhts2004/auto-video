@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CANVAS_BACKGROUND_PATTERN } from '../../core/constants'
+import { CANVAS_BACKGROUND_PATTERN, DEFAULT_CLIP_DURATION_MS, DEFAULT_TIMELINE_DURATION_MS } from '../../core/constants'
 import type { AssetDragKind } from '../../lib/dragDrop'
 import { readAssetDragData } from '../../lib/dragDrop'
 import { placeAssetOnTimeline } from '../../lib/placeAsset'
 import { useProjectStore } from '../../state/useProjectStore'
 import { usePlaybackStore } from '../../state/usePlaybackStore'
+import { partitionFilesByType } from '../../lib/assetImport'
 import MoveableOverlay from './MoveableOverlay'
 
 export default function CanvasStage() {
@@ -17,6 +18,12 @@ export default function CanvasStage() {
     selectClip,
     updateClip,
     getClipById,
+    addImageAssets,
+    addAudioAssets,
+    addSubtitleAssets,
+    imageAssets,
+    audioAssets,
+    subtitleAssets,
   } = useProjectStore()
   const { currentTimeMs, durationMs, setDuration } = usePlaybackStore()
   const stageRef = useRef<HTMLDivElement | null>(null)
@@ -56,11 +63,20 @@ export default function CanvasStage() {
 
   const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
     const payload = readAssetDragData(event)
-    if (!payload || payload.assetKind === 'audio') return
+    const hasFiles = Array.from(event.dataTransfer?.types ?? []).includes('Files')
 
-    event.preventDefault()
-    setHoveredAsset(payload.assetKind)
-    event.dataTransfer.dropEffect = 'copy'
+    if (payload && payload.assetKind !== 'audio') {
+      event.preventDefault()
+      setHoveredAsset(payload.assetKind)
+      event.dataTransfer.dropEffect = 'copy'
+      return
+    }
+
+    if (hasFiles) {
+      event.preventDefault()
+      setHoveredAsset('image')
+      event.dataTransfer.dropEffect = 'copy'
+    }
   }
 
   const handleDragLeave = () => {
@@ -69,41 +85,131 @@ export default function CanvasStage() {
 
   const handleDrop = async (event: React.DragEvent<HTMLDivElement>) => {
     const payload = readAssetDragData(event)
+    const files = event.dataTransfer?.files
     setHoveredAsset(null)
-    if (!payload || payload.assetKind === 'audio') return
-
-    event.preventDefault()
 
     if (!project) return
 
-    const asset = getAssetById(payload.assetKind, payload.assetId)
-    if (!asset) return
+    if (payload && payload.assetKind !== 'audio') {
+      event.preventDefault()
 
-    const placement = await placeAssetOnTimeline({
-      project,
-      asset,
-      assetKind: payload.assetKind,
-      startMs: currentTimeMs,
-      appendClip: appendClipToTrack,
-      selectClip,
-    })
+      const asset = getAssetById(payload.assetKind, payload.assetId)
+      if (!asset) return
 
-    if (!placement) return
-
-    commitDuration(placement.endMs)
-
-    if (payload.assetKind === 'image') {
-      const bounds = stageRef.current?.getBoundingClientRect()
-      if (!bounds) return
-
-      const relativeX = (event.clientX - bounds.left) / stageScale
-      const relativeY = (event.clientY - bounds.top) / stageScale
-      const translateX = relativeX - 150
-      const translateY = relativeY - 100
-
-      updateClip(placement.clipId, {
-        transform: { matrix: [1, 0, 0, 1, translateX, translateY] },
+      const placement = await placeAssetOnTimeline({
+        project,
+        asset,
+        assetKind: payload.assetKind,
+        startMs: currentTimeMs,
+        appendClip: appendClipToTrack,
+        selectClip,
       })
+
+      if (!placement) return
+
+      commitDuration(placement.endMs)
+
+      if (payload.assetKind === 'image') {
+        const bounds = stageRef.current?.getBoundingClientRect()
+        if (!bounds) return
+
+        const relativeX = (event.clientX - bounds.left) / stageScale
+        const relativeY = (event.clientY - bounds.top) / stageScale
+        const placed = getClipById(placement.clipId)
+        const width = placed && placed.type === 'image' ? placed.width : 300
+        const height = placed && placed.type === 'image' ? placed.height : 200
+        const translateX = relativeX - width / 2
+        const translateY = relativeY - height / 2
+
+        updateClip(placement.clipId, {
+          transform: { matrix: [1, 0, 0, 1, translateX, translateY] },
+        })
+      }
+
+      return
+    }
+
+    if (files && files.length > 0) {
+      event.preventDefault()
+
+      const partitions = partitionFilesByType(files, {
+        images: imageAssets,
+        audio: audioAssets,
+        subtitles: subtitleAssets,
+      })
+
+      const bounds = stageRef.current?.getBoundingClientRect()
+      const relativeX = bounds ? (event.clientX - bounds.left) / stageScale : project.baseWidth / 2
+      const relativeY = bounds ? (event.clientY - bounds.top) / stageScale : project.baseHeight / 2
+
+      if (partitions.images.length > 0) {
+        addImageAssets(partitions.images)
+
+        let offset = 0
+        for (const asset of partitions.images) {
+          const placement = await placeAssetOnTimeline({
+            project,
+            asset,
+            assetKind: 'image',
+            startMs: Math.max(0, Math.min(DEFAULT_TIMELINE_DURATION_MS, currentTimeMs + offset)),
+            appendClip: appendClipToTrack,
+            selectClip,
+          })
+
+          if (placement) {
+            commitDuration(placement.endMs)
+            const placedClip = getClipById(placement.clipId)
+            if (placedClip && placedClip.type === 'image') {
+              const translateX = relativeX - placedClip.width / 2
+              const translateY = relativeY - placedClip.height / 2
+              updateClip(placement.clipId, {
+                transform: { matrix: [1, 0, 0, 1, translateX, translateY] },
+              })
+            }
+            offset += DEFAULT_CLIP_DURATION_MS
+          }
+        }
+      }
+
+      if (partitions.audio.length > 0) {
+        addAudioAssets(partitions.audio)
+        let offset = 0
+        for (const asset of partitions.audio) {
+          const placement = await placeAssetOnTimeline({
+            project,
+            asset,
+            assetKind: 'audio',
+            startMs: Math.max(0, Math.min(DEFAULT_TIMELINE_DURATION_MS, currentTimeMs + offset)),
+            appendClip: appendClipToTrack,
+            selectClip,
+          })
+
+          if (placement) {
+            commitDuration(placement.endMs)
+            offset += DEFAULT_CLIP_DURATION_MS
+          }
+        }
+      }
+
+      if (partitions.subtitles.length > 0) {
+        addSubtitleAssets(partitions.subtitles)
+        let offset = 0
+        for (const asset of partitions.subtitles) {
+          const placement = await placeAssetOnTimeline({
+            project,
+            asset,
+            assetKind: 'subtitle',
+            startMs: Math.max(0, Math.min(DEFAULT_TIMELINE_DURATION_MS, currentTimeMs + offset)),
+            appendClip: appendClipToTrack,
+            selectClip,
+          })
+
+          if (placement) {
+            commitDuration(placement.endMs)
+            offset += DEFAULT_CLIP_DURATION_MS
+          }
+        }
+      }
     }
   }
 
@@ -113,6 +219,14 @@ export default function CanvasStage() {
 
   const handleTransform = (clipId: string, matrix: number[]) => {
     updateClip(clipId, { transform: { matrix: matrix as [number, number, number, number, number, number] } })
+  }
+
+  const handleResize = (clipId: string, width: number, height: number, matrix: number[]) => {
+    updateClip(clipId, {
+      width,
+      height,
+      transform: { matrix: matrix as [number, number, number, number, number, number] },
+    })
   }
 
   const moveableClip = selectedClip && selectedClip.type !== 'audio' ? selectedClip : null
@@ -195,8 +309,8 @@ export default function CanvasStage() {
                 }`}
                 style={{
                   transform: `matrix(${clip.transform.matrix.join(',')})`,
-                  width: 300,
-                  height: 200,
+                  width: clip.width,
+                  height: clip.height,
                 }}
                 onClick={() => handleSelectClip(clip.id)}
               >
@@ -221,6 +335,7 @@ export default function CanvasStage() {
             clip={moveableClip}
             target={moveableTarget}
             onTransform={(matrix) => handleTransform(moveableClip.id, matrix)}
+            onResize={(size) => handleResize(moveableClip.id, size.width, size.height, size.matrix)}
           />
         )}
       </div>

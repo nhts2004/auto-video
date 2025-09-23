@@ -1,15 +1,15 @@
 import { useEffect } from 'react'
 import { useProjectStore } from '../state/useProjectStore'
-import { usePlaybackStore } from '../state/usePlaybackStore'
 import TopToolbar from '../components/Panels/TopToolbar'
 import LeftAssets from '../components/Panels/LeftAssets'
 import CanvasStage from '../components/CanvasStage/CanvasStage'
 import RightInspector from '../components/Panels/RightInspector'
 import Timeline from '../components/Timeline/Timeline'
+import PlaybackTicker from '../components/Playback/PlaybackTicker'
+import AudioPlayback from '../components/Playback/AudioPlayback'
 
 export default function Studio() {
   const { project, createNewProject } = useProjectStore()
-  const { isPlaying, currentTimeMs, setCurrentTime } = usePlaybackStore()
 
   // Create a new project if none exists
   useEffect(() => {
@@ -17,17 +17,6 @@ export default function Studio() {
       createNewProject()
     }
   }, [project, createNewProject])
-
-  // Playback loop
-  useEffect(() => {
-    if (!isPlaying) return
-
-    const interval = setInterval(() => {
-      setCurrentTime(currentTimeMs + 16.67) // ~60fps
-    }, 16.67)
-
-    return () => clearInterval(interval)
-  }, [isPlaying, currentTimeMs, setCurrentTime])
 
   if (!project) {
     return (
@@ -42,6 +31,9 @@ export default function Studio() {
 
   return (
     <div className="h-full flex flex-col bg-slate-950 text-slate-100">
+      <PlaybackTicker />
+      <AudioPlayback />
+
       {/* Top Toolbar */}
       <TopToolbar />
 

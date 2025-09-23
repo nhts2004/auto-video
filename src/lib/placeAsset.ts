@@ -19,6 +19,19 @@ const clampEnd = (startMs: number) => {
   return Math.min(rawEnd, DEFAULT_TIMELINE_DURATION_MS)
 }
 
+const loadImageDimensions = (src: string): Promise<{ width: number; height: number }> =>
+  new Promise((resolve) => {
+    const image = new Image()
+    image.crossOrigin = 'anonymous'
+    image.onload = () => {
+      resolve({ width: image.naturalWidth || 640, height: image.naturalHeight || 360 })
+    }
+    image.onerror = () => {
+      resolve({ width: 640, height: 360 })
+    }
+    image.src = src
+  })
+
 export const placeAssetOnTimeline = async ({
   project,
   asset,
@@ -29,20 +42,24 @@ export const placeAssetOnTimeline = async ({
   selectClip,
 }: PlaceAssetParams): Promise<{ endMs: number; clipId: string } | null> => {
   if (assetKind === 'image') {
+    const dimensions = await loadImageDimensions(asset.url)
     const endMs = clampEnd(startMs)
     const clip: ImageClip = {
       id: crypto.randomUUID(),
       type: 'image',
       src: asset.url,
+      assetId: asset.id,
       fit: 'cover',
+      width: dimensions.width,
+      height: dimensions.height,
       startMs,
       endMs,
       transform: {
         matrix: [
           1, 0,
           0, 1,
-          project.baseWidth / 2 - 150,
-          project.baseHeight / 2 - 100,
+          project.baseWidth / 2 - dimensions.width / 2,
+          project.baseHeight / 2 - dimensions.height / 2,
         ],
       },
     }
@@ -58,6 +75,7 @@ export const placeAssetOnTimeline = async ({
       id: crypto.randomUUID(),
       type: 'audio',
       src: asset.url,
+      assetId: asset.id,
       startMs,
       endMs,
       gainDb: 0,
@@ -96,6 +114,7 @@ export const placeAssetOnTimeline = async ({
         id: crypto.randomUUID(),
         type: 'text',
         text: cue.text,
+        sourceAssetId: asset.id,
         writingMode: 'horizontal-tb',
         startMs: cueStart,
         endMs: cueEnd,

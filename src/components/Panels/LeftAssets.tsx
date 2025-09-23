@@ -1,74 +1,19 @@
 import { ChangeEvent, useCallback, useMemo, useRef, useState } from 'react'
 import { setAssetDragData } from '../../lib/dragDrop'
 import { placeAssetOnTimeline } from '../../lib/placeAsset'
+import {
+  AUDIO_ACCEPT,
+  AUDIO_EXTENSIONS,
+  IMAGE_ACCEPT,
+  IMAGE_EXTENSIONS,
+  SUBTITLE_ACCEPT,
+  SUBTITLE_EXTENSIONS,
+  createAssetFromPath,
+  createAssetsFromFiles,
+  humanFileSize,
+} from '../../lib/assetImport'
 import { ImportedAsset, useProjectStore } from '../../state/useProjectStore'
 import { usePlaybackStore } from '../../state/usePlaybackStore'
-
-const IMAGE_EXTENSIONS = /\.(jpg|jpeg|png|gif|webp)$/i
-const AUDIO_EXTENSIONS = /\.(mp3|wav|ogg|m4a|aac|flac|aiff|alac|opus|wma|wv)$/i
-const SUBTITLE_EXTENSIONS = /\.(srt|vtt)$/i
-
-const IMAGE_ACCEPT = '.jpg,.jpeg,.png,.gif,.webp'
-const AUDIO_ACCEPT = '.mp3,.wav,.ogg,.m4a,.aac,.flac,.aiff,.alac,.opus,.wma,.wv'
-const SUBTITLE_ACCEPT = '.srt,.vtt'
-
-const electronPathToUrl = (path: string) => {
-  if (path.startsWith('file://')) {
-    return path
-  }
-
-  if (/^[a-zA-Z]:\\/.test(path)) {
-    return `file:///${path.replace(/\\/g, '/')}`
-  }
-
-  return `file://${path}`
-}
-
-const createAssetFromPath = (path: string): ImportedAsset => {
-  const name = path.split(/[/\\]/).pop() ?? path
-
-  return {
-    id: crypto.randomUUID(),
-    name,
-    url: electronPathToUrl(path),
-    originalPath: path
-  }
-}
-
-const createAssetsFromFiles = (
-  files: File[],
-  existingAssets: ImportedAsset[],
-  filter: RegExp
-) => {
-  const existingKeys = new Set(
-    existingAssets.map((asset) => asset.originalPath ?? `${asset.name}:${asset.size ?? asset.url}`)
-  )
-
-  const assets: ImportedAsset[] = []
-
-  for (const file of files) {
-    if (!filter.test(file.name)) {
-      continue
-    }
-
-    const key = `${file.name}:${file.size}`
-    if (existingKeys.has(key)) {
-      continue
-    }
-
-    assets.push({
-      id: crypto.randomUUID(),
-      name: file.name,
-      url: URL.createObjectURL(file),
-      mimeType: file.type,
-      size: file.size,
-      file
-    })
-    existingKeys.add(key)
-  }
-
-  return assets
-}
 
 export default function LeftAssets() {
   const {
@@ -116,7 +61,7 @@ export default function LeftAssets() {
         return
       }
 
-      const assets = createAssetsFromFiles(files, existing, filter)
+    const assets = createAssetsFromFiles(files, filter, existing)
       if (assets.length > 0) {
         addAssets(assets)
       }
@@ -173,23 +118,6 @@ export default function LeftAssets() {
 
     subtitleInputRef.current?.click()
   }, [addSubtitleAssets, importFromElectron])
-
-  const humanFileSize = useCallback((size?: number) => {
-    if (!size) {
-      return null
-    }
-
-    const units = ['B', 'KB', 'MB', 'GB']
-    let index = 0
-    let value = size
-    while (value >= 1024 && index < units.length - 1) {
-      value /= 1024
-      index += 1
-    }
-
-    const fractionDigits = value < 10 && index > 0 ? 1 : 0
-    return `${value.toFixed(fractionDigits)} ${units[index]}`
-  }, [])
 
   const handleQuickAdd = useCallback(async (assetId: string, assetKind: 'image' | 'audio' | 'subtitle') => {
     if (!project) return
@@ -249,7 +177,7 @@ export default function LeftAssets() {
         ))}
       </ul>
     )
-  }, [handleQuickAdd, humanFileSize, imageAssets])
+  }, [handleQuickAdd, imageAssets])
 
   const renderAudioAssets = useMemo(() => {
     if (audioAssets.length === 0) {
@@ -278,7 +206,7 @@ export default function LeftAssets() {
         ))}
       </ul>
     )
-  }, [audioAssets, handleQuickAdd, humanFileSize])
+  }, [audioAssets, handleQuickAdd])
 
   const renderSubtitleAssets = useMemo(() => {
     if (subtitleAssets.length === 0) {
@@ -307,7 +235,7 @@ export default function LeftAssets() {
         ))}
       </ul>
     )
-  }, [handleQuickAdd, humanFileSize, subtitleAssets])
+  }, [handleQuickAdd, subtitleAssets])
 
   return (
     <div className="h-full flex flex-col text-slate-200">

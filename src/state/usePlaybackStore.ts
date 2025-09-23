@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
+import { DEFAULT_TIMELINE_DURATION_MS } from '../core/constants'
 
 interface PlaybackState {
   isPlaying: boolean
@@ -26,7 +27,7 @@ export const usePlaybackStore = create<PlaybackState>()(
   immer((set) => ({
     isPlaying: false,
     currentTimeMs: 0,
-    durationMs: 0,
+    durationMs: DEFAULT_TIMELINE_DURATION_MS,
     playbackRate: 1,
     volume: 1,
     isMuted: false,
@@ -39,7 +40,7 @@ export const usePlaybackStore = create<PlaybackState>()(
     
     setCurrentTime: (time) => set({ currentTimeMs: time }),
     
-    setDuration: (duration) => set({ durationMs: duration }),
+    setDuration: (duration) => set({ durationMs: Math.max(duration, DEFAULT_TIMELINE_DURATION_MS) }),
     
     setPlaybackRate: (rate) => set({ playbackRate: rate }),
     
@@ -47,8 +48,8 @@ export const usePlaybackStore = create<PlaybackState>()(
     
     toggleMute: () => set((state) => ({ isMuted: !state.isMuted })),
     
-    seekTo: (timeMs) => set((state) => ({ 
-      currentTimeMs: Math.max(0, Math.min(timeMs, state.durationMs))
+    seekTo: (timeMs) => set((state) => ({
+      currentTimeMs: Math.max(0, Math.min(timeMs, Math.max(state.durationMs, DEFAULT_TIMELINE_DURATION_MS)))
     })),
     
     stop: () => set({ 
