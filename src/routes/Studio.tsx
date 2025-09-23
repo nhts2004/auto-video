@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
 import { useProjectStore } from '../state/useProjectStore'
+import { usePlaybackStore } from '../state/usePlaybackStore'
+import { getProjectDurationMs } from '../core/engine/time'
 import TopToolbar from '../components/Panels/TopToolbar'
 import LeftAssets from '../components/Panels/LeftAssets'
 import CanvasStage from '../components/CanvasStage/CanvasStage'
@@ -10,6 +12,7 @@ import AudioPlayback from '../components/Playback/AudioPlayback'
 
 export default function Studio() {
   const { project, createNewProject } = useProjectStore()
+  const setDuration = usePlaybackStore((state) => state.setDuration)
 
   // Create a new project if none exists
   useEffect(() => {
@@ -17,6 +20,12 @@ export default function Studio() {
       createNewProject()
     }
   }, [project, createNewProject])
+
+  useEffect(() => {
+    if (!project) return
+    const duration = getProjectDurationMs(project)
+    setDuration(duration)
+  }, [project, setDuration])
 
   if (!project) {
     return (

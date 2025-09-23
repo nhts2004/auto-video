@@ -1,7 +1,6 @@
 // JSON export for project files
 
 import { Project } from '../projectSchema'
-import { writeFile } from 'fs/promises'
 
 export interface JSONExportConfig {
   project: Project

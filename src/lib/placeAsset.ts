@@ -1,4 +1,4 @@
-import { DEFAULT_CLIP_DURATION_MS, DEFAULT_TIMELINE_DURATION_MS } from '../core/constants'
+import { DEFAULT_CLIP_DURATION_MS } from '../core/constants'
 import { parseSrt } from '../core/importers/parseSrt'
 import type { Project, Track, TextClip, ImageClip, AudioClip } from '../core/projectSchema'
 import type { AssetDragKind } from './dragDrop'
@@ -14,9 +14,31 @@ interface PlaceAssetParams {
   selectClip: (clipId: string) => void
 }
 
-const clampEnd = (startMs: number) => {
-  const rawEnd = startMs + DEFAULT_CLIP_DURATION_MS
-  return Math.min(rawEnd, DEFAULT_TIMELINE_DURATION_MS)
+const audioDurationCache = new Map<string, number>()
+
+const loadAudioDurationMs = async (src: string): Promise<number | null> => {
+  if (audioDurationCache.has(src)) {
+    return audioDurationCache.get(src) ?? null
+  }
+
+  if (typeof document === 'undefined') {
+    return null
+  }
+
+  return new Promise((resolve) => {
+    const audio = document.createElement('audio')
+    audio.preload = 'metadata'
+    audio.crossOrigin = 'anonymous'
+    audio.onloadedmetadata = () => {
+      const duration = Number.isFinite(audio.duration) ? Math.max(0, audio.duration * 1000) : null
+      if (typeof duration === 'number') {
+        audioDurationCache.set(src, duration)
+      }
+      resolve(duration)
+    }
+    audio.onerror = () => resolve(null)
+    audio.src = src
+  })
 }
 
 const loadImageDimensions = (src: string): Promise<{ width: number; height: number }> =>
@@ -43,7 +65,7 @@ export const placeAssetOnTimeline = async ({
 }: PlaceAssetParams): Promise<{ endMs: number; clipId: string } | null> => {
   if (assetKind === 'image') {
     const dimensions = await loadImageDimensions(asset.url)
-    const endMs = clampEnd(startMs)
+    const endMs = startMs + DEFAULT_CLIP_DURATION_MS
     const clip: ImageClip = {
       id: crypto.randomUUID(),
       type: 'image',
@@ -70,7 +92,18 @@ export const placeAssetOnTimeline = async ({
   }
 
   if (assetKind === 'audio') {
-    const endMs = clampEnd(startMs)
+    let clipDuration = DEFAULT_CLIP_DURATION_MS
+
+    try {
+      const detected = await loadAudioDurationMs(asset.url)
+      if (detected && detected > 0) {
+        clipDuration = Math.max(clipDuration, detected)
+      }
+    } catch (error) {
+      console.warn('Failed to detect audio duration', error)
+    }
+
+    const endMs = startMs + clipDuration
     const clip: AudioClip = {
       id: crypto.randomUUID(),
       type: 'audio',
@@ -108,7 +141,7 @@ export const placeAssetOnTimeline = async ({
     cues.forEach((cue) => {
       const offset = startMs - firstStart
       const cueStart = Math.max(0, cue.startMs + offset)
-      const cueEnd = Math.min(DEFAULT_TIMELINE_DURATION_MS, cue.endMs + offset)
+      const cueEnd = Math.max(cueStart + 1, cue.endMs + offset)
 
       const clip: TextClip = {
         id: crypto.randomUUID(),

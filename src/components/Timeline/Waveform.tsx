@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react'
 
-export default function Waveform() {
+interface WaveformProps {
+  width: number
+  msPerPixel: number
+}
+
+export default function Waveform({ width, msPerPixel }: WaveformProps) {
   const waveformRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -9,15 +14,15 @@ export default function Waveform() {
     if (waveformRef.current) {
       waveformRef.current.innerHTML = `
         <div class="flex items-center justify-center h-full text-gray-400 text-sm">
-          Waveform visualization will be implemented with wavesurfer.js
+          Waveform preview (zoom ${msPerPixel.toFixed(2)}ms/px) — wavesurfer.js integration pending
         </div>
       `
     }
-  }, [])
+  }, [msPerPixel])
 
   return (
-    <div className="h-full bg-gray-50 border-t border-gray-200">
-      <div ref={waveformRef} className="h-full" />
+    <div className="h-full bg-slate-900/60 border-t border-slate-800">
+      <div ref={waveformRef} className="h-full" style={{ width: `${width}px` }} />
     </div>
   )
 }

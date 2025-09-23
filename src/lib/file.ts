@@ -18,13 +18,13 @@ export interface SaveDialogOptions {
   defaultPath?: string
 }
 
-export async function openFileDialog(options: FileDialogOptions): Promise<string[]> {
+export async function openFileDialog(_options: FileDialogOptions): Promise<string[]> {
   // This would be implemented in the main process
   // For now, return empty array
   return []
 }
 
-export async function saveFileDialog(options: SaveDialogOptions): Promise<string | null> {
+export async function saveFileDialog(_options: SaveDialogOptions): Promise<string | null> {
   // This would be implemented in the main process
   // For now, return null
   return null

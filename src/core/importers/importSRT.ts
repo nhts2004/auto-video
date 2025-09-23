@@ -1,5 +1,11 @@
-import { TextClip, createDefaultProject } from '../projectSchema'
+import { TextClip } from '../projectSchema'
 import { parse } from 'subsrt'
+
+type RawSubtitle = {
+  start: number
+  end: number
+  text: string
+}
 
 export interface SRTItem {
   start: number
@@ -9,8 +15,8 @@ export interface SRTItem {
 
 export function parseSRTFile(content: string): SRTItem[] {
   try {
-    const subtitles = parse(content)
-    return subtitles.map((sub: any) => ({
+    const subtitles = parse(content) as RawSubtitle[]
+    return subtitles.map((sub) => ({
       start: sub.start,
       end: sub.end,
       text: normalizeText(sub.text)
@@ -92,7 +98,7 @@ export async function importSRTFiles(filePaths: string[]): Promise<TextClip[]> {
 }
 
 // Mock function - in real implementation, this would use Node.js fs
-async function readFileContent(filePath: string): Promise<string> {
+async function readFileContent(_filePath: string): Promise<string> {
   // This is a placeholder - in the real app, this would be handled by the main process
   return `1
 00:00:01,000 --> 00:00:03,000

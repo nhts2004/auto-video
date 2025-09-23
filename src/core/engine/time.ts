@@ -1,3 +1,6 @@
+import { MIN_TIMELINE_DURATION_MS } from '../constants'
+import type { Project } from '../projectSchema'
+
 // Time conversion utilities for video editing
 
 export interface TimeConfig {
@@ -57,4 +60,16 @@ export function snapToFrame(ms: number, fps: number): number {
 
 export function snapToGrid(ms: number, gridSizeMs: number): number {
   return Math.round(ms / gridSizeMs) * gridSizeMs
+}
+
+export function getProjectDurationMs(project: Project): number {
+  let maxEnd = 0
+
+  for (const track of project.tracks) {
+    for (const clip of track.clips) {
+      maxEnd = Math.max(maxEnd, clip.endMs)
+    }
+  }
+
+  return Math.max(maxEnd, MIN_TIMELINE_DURATION_MS)
 }

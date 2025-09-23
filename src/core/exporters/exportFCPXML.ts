@@ -9,7 +9,7 @@ export interface FCPXMLExportConfig {
 }
 
 export async function exportFCPXML(config: FCPXMLExportConfig): Promise<string> {
-  const { project, outPath } = config
+  const { project } = config
   
   // Create FCPXML document
   const doc = create({ version: '1.0', encoding: 'UTF-8' })
@@ -55,11 +55,7 @@ export async function exportFCPXML(config: FCPXMLExportConfig): Promise<string> 
   doc.up() // library
   doc.up() // fcpxml
 
-  // Write to file (in real implementation)
-  console.log('FCPXML generated:', outPath)
-  console.log(doc.end({ prettyPrint: true }))
-  
-  return outPath
+  return doc.end({ prettyPrint: true })
 }
 
 function addTextClip(doc: any, clip: TextClip) {
