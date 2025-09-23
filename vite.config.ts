@@ -26,30 +26,35 @@ const createElectronBuild = (entry: string, fileName: string, emptyOutDir: boole
 const MAIN_ENTRY = 'electron/main.ts'
 const PRELOAD_ENTRY = 'electron/preload.ts'
 
+const lifecycleEvent = process.env.npm_lifecycle_event ?? ''
+const rendererOnly = lifecycleEvent === 'dev' || lifecycleEvent === 'dev:web'
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
     react(),
-    electron([
-      {
-        // Main-Process entry file of the Electron App.
-        entry: MAIN_ENTRY,
-        vite: {
-          build: createElectronBuild(MAIN_ENTRY, 'main.cjs', true),
-        },
-      },
-      {
-        entry: PRELOAD_ENTRY,
-        vite: {
-          build: createElectronBuild(PRELOAD_ENTRY, 'preload.cjs', false),
-        },
-        onstart(options) {
-          // Notify the Renderer-Process to reload the page when the Preload-Scripts build is complete,
-          // instead of restarting the entire Electron App.
-          options.reload()
-        },
-      },
-    ]),
+    ...(rendererOnly
+      ? []
+      : electron([
+          {
+            // Main-Process entry file of the Electron App.
+            entry: MAIN_ENTRY,
+            vite: {
+              build: createElectronBuild(MAIN_ENTRY, 'main.cjs', true),
+            },
+          },
+          {
+            entry: PRELOAD_ENTRY,
+            vite: {
+              build: createElectronBuild(PRELOAD_ENTRY, 'preload.cjs', false),
+            },
+            onstart(options) {
+              // Notify the Renderer-Process to reload the page when the Preload-Scripts build is complete,
+              // instead of restarting the entire Electron App.
+              options.reload()
+            },
+          },
+        ])),
   ],
   resolve: {
     alias: {

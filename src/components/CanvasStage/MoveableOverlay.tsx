@@ -1,69 +1,59 @@
-import { useEffect, useRef } from 'react'
 import Moveable from 'react-moveable'
+import type { ImageClip, TextClip } from '../../core/projectSchema'
 
 interface MoveableOverlayProps {
-  clip: any // TextClip | ImageClip
+  clip: TextClip | ImageClip
+  target: HTMLElement | null
+  onTransform: (matrix: number[]) => void
 }
 
-export default function MoveableOverlay({ clip }: MoveableOverlayProps) {
-  const targetRef = useRef<HTMLDivElement>(null)
-
-  const handleDrag = (e: any) => {
-    // TODO: Update clip transform matrix
-    console.log('Drag:', e.transform)
+const extractMatrix = (target: HTMLElement) => {
+  const style = target.style.transform || getComputedStyle(target).transform
+  if (!style || style === 'none') {
+    return [1, 0, 0, 1, 0, 0]
   }
 
-  const handleResize = (e: any) => {
-    // TODO: Update clip transform matrix
-    console.log('Resize:', e.transform)
-  }
+  const domMatrix = new DOMMatrix(style)
+  return [domMatrix.a, domMatrix.b, domMatrix.c, domMatrix.d, domMatrix.e, domMatrix.f]
+}
 
-  const handleRotate = (e: any) => {
-    // TODO: Update clip transform matrix
-    console.log('Rotate:', e.transform)
-  }
-
-  const handleScale = (e: any) => {
-    // TODO: Update clip transform matrix
-    console.log('Scale:', e.transform)
-  }
-
-  const handleSkew = (e: any) => {
-    // TODO: Update clip transform matrix
-    console.log('Skew:', e.transform)
-  }
-
+export default function MoveableOverlay({ clip, target, onTransform }: MoveableOverlayProps) {
   return (
-    <>
-      {/* Invisible target for moveable */}
-      <div
-        ref={targetRef}
-        className="absolute pointer-events-none"
-        style={{
-          transform: `matrix(${clip.transform.matrix.join(',')})`,
-          width: clip.type === 'image' ? 200 : 'auto',
-          height: clip.type === 'image' ? 200 : 'auto',
-        }}
-      />
-      
-      <Moveable
-        target={targetRef.current}
-        draggable={true}
-        resizable={true}
-        rotatable={true}
-        scalable={true}
-        skewable={true}
-        onDrag={handleDrag}
-        onResize={handleResize}
-        onRotate={handleRotate}
-        onScale={handleScale}
-        onSkew={handleSkew}
-        renderDirections={['nw', 'n', 'ne', 'w', 'e', 'sw', 's', 'se']}
-        edge={false}
-        zoom={1}
-        origin={false}
-        padding={{ left: 0, top: 0, right: 0, bottom: 0 }}
-      />
-    </>
+    <Moveable
+      key={clip.id}
+      target={target ?? undefined}
+      draggable
+      resizable
+      rotatable
+      scalable
+      keepRatio={clip.type === 'image'}
+      throttleDrag={0}
+      throttleScale={0}
+      throttleRotate={0}
+      origin={false}
+      snappable
+      snapContainer={target?.parentElement ?? undefined}
+      snapCenter={false}
+      snapElement={true}
+      snapVertical={true}
+      snapHorizontal={true}
+      snapGap={true}
+      elementGuidelines={target?.parentElement
+        ? Array.from(target.parentElement.children).filter((el) => el !== target)
+        : []}
+      onRender={({ target: renderTarget }) => {
+        if (!renderTarget) return
+        onTransform(extractMatrix(renderTarget as HTMLElement))
+      }}
+      hideDefaultLines={false}
+      lineStyle={{ borderColor: '#3b82f6' }}
+      controlPadding={6}
+      controlStyle={{
+        backgroundColor: '#0ea5e9',
+        border: '1px solid #fff',
+        width: 10,
+        height: 10,
+      }}
+    />
   )
 }
