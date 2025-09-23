@@ -321,7 +321,10 @@ export default function LeftAssets() {
             <button onClick={handleImportSubtitles} className="btn btn-primary w-full text-sm">
               Import Subtitles
             </button>
-            <p className="text-xs text-slate-500">We’ll parse SRT captions automatically and align them with your timeline.</p>
+            <p className="text-xs text-slate-500">
+              Drag SRT files into the captions track or double-click to drop them at the playhead. Each cue stays editable on the
+              timeline.
+            </p>
             {renderSubtitleAssets}
             <input
               ref={subtitleInputRef}

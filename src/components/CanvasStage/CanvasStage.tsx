@@ -8,7 +8,7 @@ import { usePlaybackStore } from '../../state/usePlaybackStore'
 import { partitionFilesByType } from '../../lib/assetImport'
 import MoveableOverlay from './MoveableOverlay'
 
-const VIEWPORT_PADDING = 48
+const VIEWPORT_PADDING = 24
 
 export default function CanvasStage() {
   const {
@@ -383,42 +383,52 @@ export default function CanvasStage() {
     )
   }
 
+  const displayWidth = project.output.width * fitScale
+  const displayHeight = project.output.height * fitScale
+
   return (
     <div
       ref={wrapperRef}
       className="h-full w-full relative bg-slate-950 flex items-center justify-center overflow-hidden"
     >
       <div
-        ref={stageRef}
-        className="relative rounded-xl border border-slate-800 shadow-2xl overflow-hidden"
+        className="relative flex items-center justify-center"
         style={{
-          width: project.output.width,
-          height: project.output.height,
-          transform: `scale(${fitScale})`,
-          transformOrigin: 'center center',
-          backgroundImage: CANVAS_BACKGROUND_PATTERN,
-          backgroundSize: '40px 40px',
-          backgroundColor: '#0f172a',
+          width: displayWidth,
+          height: displayHeight,
         }}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
       >
-        {hoveredAsset && (
-          <div className="absolute inset-0 rounded-xl border-2 border-dashed border-primary-400 bg-primary-500/10 pointer-events-none" />
-        )}
+        <div
+          ref={stageRef}
+          className="absolute inset-0 rounded-xl border border-slate-800 shadow-2xl overflow-hidden"
+          style={{
+            width: project.output.width,
+            height: project.output.height,
+            transform: `scale(${fitScale})`,
+            transformOrigin: 'top left',
+            backgroundImage: CANVAS_BACKGROUND_PATTERN,
+            backgroundSize: '40px 40px',
+            backgroundColor: '#0f172a',
+          }}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          {hoveredAsset && (
+            <div className="absolute inset-0 rounded-xl border-2 border-dashed border-primary-400 bg-primary-500/10 pointer-events-none" />
+          )}
 
-        <div className="absolute inset-0">{renderClips}</div>
+          <div className="absolute inset-0">{renderClips}</div>
 
-        {moveableClip && (
-          <MoveableOverlay
-            clip={moveableClip}
-            target={moveableTarget}
-            onTransform={(matrix) => handleTransform(moveableClip.id, matrix)}
-            onResize={(size) => handleResize(moveableClip.id, size.width, size.height, size.matrix)}
-          />
-        )}
-      </div>
+          {moveableClip && (
+            <MoveableOverlay
+              clip={moveableClip}
+              target={moveableTarget}
+              onTransform={(matrix) => handleTransform(moveableClip.id, matrix)}
+              onResize={(size) => handleResize(moveableClip.id, size.width, size.height, size.matrix)}
+            />
+          )}
+        </div>
 
       <div className="absolute top-6 left-6 bg-slate-900/80 backdrop-blur text-white text-xs px-3 py-1 rounded-full shadow-lg">
         {project.baseWidth} × {project.baseHeight} • {project.fps}fps → {project.output.width} × {project.output.height}
@@ -437,6 +447,7 @@ export default function CanvasStage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   )
 }
