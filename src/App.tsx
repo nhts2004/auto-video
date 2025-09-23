@@ -45,7 +45,7 @@ function App() {
       </nav>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-hidden">
+      <main className="flex-1 overflow-auto">
         {currentRoute === 'studio' && <Studio />}
         {currentRoute === 'settings' && <Settings />}
       </main>

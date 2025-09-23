@@ -126,21 +126,21 @@ export default function TopToolbar() {
 
   return (
     <div className="bg-slate-900/80 backdrop-blur border-b border-slate-800 px-4 py-2 flex items-center justify-between text-slate-100 shadow-lg">
-      {/* Left side - File operations */}
-      <div className="flex items-center space-x-2">
-        <button
-          onClick={handleNewProject}
+      {/* Left side - File operations */}␊
+      <div className="flex items-center space-x-2">␊
+        <button␊
+          onClick={handleNewProject}␊
           className="btn btn-ghost text-sm text-slate-200"
-        >
-          New
-        </button>
-        <button
-          onClick={handleOpenProject}
+        >␊
+          New␊
+        </button>␊
+        <button␊
+          onClick={handleOpenProject}␊
           className="btn btn-ghost text-sm text-slate-200"
-        >
-          Open
-        </button>
-        <button
+        >␊
+          Open␊
+        </button>␊
+        <button␊
           onClick={handleSaveProject}
           className="btn btn-ghost text-sm"
           disabled={!project}
