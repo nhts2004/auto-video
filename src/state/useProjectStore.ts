@@ -58,6 +58,12 @@ interface ProjectState {
   addImageAssets: (assets: ImportedAsset[]) => void
   addAudioAssets: (assets: ImportedAsset[]) => void
   addSubtitleAssets: (assets: ImportedAsset[]) => void
+  loadProjectWithAssets: (payload: {
+    project: Project
+    imageAssets?: ImportedAsset[]
+    audioAssets?: ImportedAsset[]
+    subtitleAssets?: ImportedAsset[]
+  }) => void
 
   // Clip management
   addClip: (trackId: string, clip: TextClip | ImageClip | AudioClip) => void
@@ -151,6 +157,20 @@ export const useProjectStore = create<ProjectState>()(
 
     addSubtitleAssets: (assets) => set((state) => {
       state.subtitleAssets = mergeUniqueAssets(state.subtitleAssets, assets)
+    }),
+
+    loadProjectWithAssets: ({ project, imageAssets = [], audioAssets = [], subtitleAssets = [] }) => set((state) => {
+      revokeAssetUrls(state.imageAssets)
+      revokeAssetUrls(state.audioAssets)
+      revokeAssetUrls(state.subtitleAssets)
+
+      state.project = project
+      state.selectedClipIds = []
+      state.currentTimeMs = 0
+      state.isPlaying = false
+      state.imageAssets = imageAssets
+      state.audioAssets = audioAssets
+      state.subtitleAssets = subtitleAssets
     }),
 
     addClip: (trackId, clip) => set((state) => {

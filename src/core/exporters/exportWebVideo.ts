@@ -1,5 +1,5 @@
-import { DEFAULT_TIMELINE_DURATION_MS } from '../constants'
 import { Project, Track, ImageClip, TextClip, AudioClip } from '../projectSchema'
+import { getProjectDurationMs } from '../engine/time'
 
 type ProgressCallback = (progress: number) => void
 
@@ -91,16 +91,6 @@ const drawTextClip = (
   ctx.restore()
 }
 
-const getTimelineDuration = (project: Project) => {
-  let maxEnd = 0
-  for (const track of project.tracks) {
-    for (const clip of track.clips) {
-      maxEnd = Math.max(maxEnd, clip.endMs)
-    }
-  }
-  return Math.max(maxEnd, DEFAULT_TIMELINE_DURATION_MS)
-}
-
 const getOrderedTracks = (project: Project) => {
   const order: Record<Track['kind'], number> = {
     video: 0,
@@ -128,7 +118,7 @@ export const exportProjectToWebVideo = async ({ project, onProgress, signal }: E
   }
 
   const fps = Math.max(1, project.fps ?? 30)
-  const durationMs = getTimelineDuration(project)
+  const durationMs = getProjectDurationMs(project)
   const totalFrames = Math.ceil((durationMs / 1000) * fps)
 
   const canvas = document.createElement('canvas')
