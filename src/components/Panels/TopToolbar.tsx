@@ -3,7 +3,7 @@ import { usePlaybackStore } from '../../state/usePlaybackStore'
 
 export default function TopToolbar() {
   const { project, createNewProject } = useProjectStore()
-  const { isPlaying, togglePlayback, currentTimeMs, seekTo } = usePlaybackStore()
+  const { isPlaying, togglePlayback, currentTimeMs, seekTo, durationMs } = usePlaybackStore()
 
   const handleNewProject = () => {
     createNewProject()
@@ -111,18 +111,18 @@ export default function TopToolbar() {
   }
 
   return (
-    <div className="bg-white border-b border-gray-200 px-4 py-2 flex items-center justify-between">
+    <div className="bg-slate-900/80 backdrop-blur border-b border-slate-800 px-4 py-2 flex items-center justify-between text-slate-100 shadow-lg">
       {/* Left side - File operations */}
       <div className="flex items-center space-x-2">
         <button
           onClick={handleNewProject}
-          className="btn btn-ghost text-sm"
+          className="btn btn-ghost text-sm text-slate-200"
         >
           New
         </button>
         <button
           onClick={handleOpenProject}
-          className="btn btn-ghost text-sm"
+          className="btn btn-ghost text-sm text-slate-200"
         >
           Open
         </button>
@@ -146,27 +146,28 @@ export default function TopToolbar() {
 
       {/* Center - Playback controls */}
       <div className="flex items-center space-x-4">
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-3">
           <button
             onClick={togglePlayback}
-            className="btn btn-primary text-sm px-3 py-1"
+            className={`px-4 py-1.5 rounded-full text-sm font-semibold shadow ${isPlaying ? 'bg-rose-500 hover:bg-rose-400' : 'bg-emerald-500 hover:bg-emerald-400'} text-white transition`}
           >
             {isPlaying ? 'Pause' : 'Play'}
           </button>
-          
-          <div className="text-sm text-gray-600 font-mono">
+
+          <div className="text-xs uppercase tracking-widest text-slate-400">Time</div>
+          <div className="text-sm font-mono text-slate-100 bg-slate-900/70 px-3 py-1 rounded">
             {formatTime(currentTimeMs)}
           </div>
         </div>
-        
-        <div className="w-32">
+
+        <div className="w-48">
           <input
             type="range"
             min="0"
-            max="60000"
+            max={Math.max(durationMs, 10_000)}
             value={currentTimeMs}
             onChange={(e) => seekTo(parseInt(e.target.value))}
-            className="w-full"
+            className="w-full accent-primary-500"
           />
         </div>
       </div>
@@ -175,14 +176,14 @@ export default function TopToolbar() {
       <div className="flex items-center space-x-2">
         <button
           onClick={handleExportMP4}
-          className="btn btn-primary text-sm"
+          className="px-4 py-1.5 rounded-full text-sm font-semibold bg-primary-500 hover:bg-primary-400 text-white shadow"
           disabled={!project}
         >
           Export MP4
         </button>
         <button
           onClick={handleExportFCPXML}
-          className="btn btn-ghost text-sm"
+          className="btn btn-ghost text-sm text-slate-200"
           disabled={!project}
         >
           Export FCPXML

@@ -64,6 +64,7 @@ interface ProjectState {
   updateClip: (clipId: string, updates: Partial<TextClip | ImageClip | AudioClip>) => void
   removeClip: (clipId: string) => void
   duplicateClip: (clipId: string) => void
+  appendClipToTrack: (kind: Track['kind'], clip: TextClip | ImageClip | AudioClip) => void
 
   // Track management
   addTrack: (track: Omit<Track, 'id'>) => void
@@ -86,7 +87,9 @@ interface ProjectState {
   // Utility
   getClipById: (clipId: string) => TextClip | ImageClip | AudioClip | null
   getTrackById: (trackId: string) => Track | null
+  findTrackByKind: (kind: Track['kind']) => Track | null
   getClipsAtTime: (timeMs: number) => (TextClip | ImageClip | AudioClip)[]
+  getAssetById: (kind: 'image' | 'audio' | 'subtitle', assetId: string) => ImportedAsset | null
 }
 
 const mergeUniqueAssets = (existing: ImportedAsset[], incoming: ImportedAsset[]) => {
@@ -157,6 +160,15 @@ export const useProjectStore = create<ProjectState>()(
       if (track) {
         track.clips.push(clip)
       }
+    }),
+
+    appendClipToTrack: (kind, clip) => set((state) => {
+      if (!state.project) return
+
+      const track = state.project.tracks.find((t) => t.kind === kind)
+      if (!track) return
+
+      track.clips.push(clip)
     }),
 
     updateClip: (clipId, updates) => set((state) => {
@@ -274,6 +286,13 @@ export const useProjectStore = create<ProjectState>()(
       return state.project.tracks.find(t => t.id === trackId) || null
     },
 
+    findTrackByKind: (kind) => {
+      const state = get()
+      if (!state.project) return null
+
+      return state.project.tracks.find((track) => track.kind === kind) || null
+    },
+
     getClipsAtTime: (timeMs) => {
       const state = get()
       if (!state.project) return []
@@ -287,6 +306,20 @@ export const useProjectStore = create<ProjectState>()(
         }
       }
       return clips
+    },
+
+    getAssetById: (kind, assetId) => {
+      const state = get()
+
+      if (kind === 'image') {
+        return state.imageAssets.find((asset) => asset.id === assetId) ?? null
+      }
+
+      if (kind === 'audio') {
+        return state.audioAssets.find((asset) => asset.id === assetId) ?? null
+      }
+
+      return state.subtitleAssets.find((asset) => asset.id === assetId) ?? null
     },
   }))
 )
