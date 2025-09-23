@@ -1,13 +1,18 @@
+import type { DragEvent as ReactDragEvent } from 'react'
 import { Track, TextClip, ImageClip, AudioClip } from '../../core/projectSchema'
+import { DEFAULT_TIMELINE_DURATION_MS } from '../../core/constants'
+import type { AssetDragData } from '../../lib/dragDrop'
+import { readAssetDragData } from '../../lib/dragDrop'
 
 interface ClipsTrackProps {
   track: Track
   currentTime: number
   selectedClipIds: string[]
   onClipClick: (clipId: string) => void
+  onAssetDrop?: (track: Track, startMs: number, asset: AssetDragData) => void
 }
 
-export default function ClipsTrack({ track, currentTime, selectedClipIds, onClipClick }: ClipsTrackProps) {
+export default function ClipsTrack({ track, currentTime, selectedClipIds, onClipClick, onAssetDrop }: ClipsTrackProps) {
   const handleClipClick = (clipId: string) => {
     onClipClick(clipId)
   }
@@ -26,21 +31,63 @@ export default function ClipsTrack({ track, currentTime, selectedClipIds, onClip
     return 'Clip'
   }
 
+  const handleDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!onAssetDrop) return
+    const payload = readAssetDragData(event)
+    if (!payload) return
+
+    const accept =
+      (payload.assetKind === 'image' && track.kind !== 'audio') ||
+      (payload.assetKind === 'audio' && track.kind === 'audio') ||
+      (payload.assetKind === 'subtitle' && track.kind === 'text')
+
+    if (!accept) return
+
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+  }
+
+  const handleDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!onAssetDrop) return
+
+    const payload = readAssetDragData(event)
+    if (!payload) return
+
+    const accept =
+      (payload.assetKind === 'image' && track.kind !== 'audio') ||
+      (payload.assetKind === 'audio' && track.kind === 'audio') ||
+      (payload.assetKind === 'subtitle' && track.kind === 'text')
+
+    if (!accept) return
+
+    event.preventDefault()
+
+    const bounds = (event.currentTarget as HTMLDivElement).getBoundingClientRect()
+    const ratio = (event.clientX - bounds.left) / bounds.width
+    const startMs = Math.max(0, Math.min(DEFAULT_TIMELINE_DURATION_MS, ratio * DEFAULT_TIMELINE_DURATION_MS))
+
+    onAssetDrop(track, startMs, payload)
+  }
+
   return (
-    <div className="relative h-full bg-white">
+    <div
+      className="relative h-full bg-slate-900/40 border-t border-slate-800"
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+    >
       {/* Current time indicator */}
       <div
         className="absolute top-0 w-0.5 h-full bg-primary-500 pointer-events-none z-10"
-        style={{ left: `${(currentTime / 60000) * 100}%` }}
+        style={{ left: `${(currentTime / DEFAULT_TIMELINE_DURATION_MS) * 100}%` }}
       />
-      
+
       {/* Clips */}
       {track.clips.map((clip) => {
-        const left = (clip.startMs / 60000) * 100 // Assuming 60s duration for demo
-        const width = ((clip.endMs - clip.startMs) / 60000) * 100
+        const left = (clip.startMs / DEFAULT_TIMELINE_DURATION_MS) * 100
+        const width = ((clip.endMs - clip.startMs) / DEFAULT_TIMELINE_DURATION_MS) * 100
         const isSelected = selectedClipIds.includes(clip.id)
         const isActive = currentTime >= clip.startMs && currentTime <= clip.endMs
-        
+
         return (
           <div
             key={clip.id}

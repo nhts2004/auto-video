@@ -45,12 +45,20 @@ cd subtitle-composer
 pnpm install
 ```
 
-3. Start development server:
+3. Start the web development server:
 ```bash
 pnpm dev
 ```
 
-This will start both the Vite dev server and Electron in development mode.
+This starts the Vite dev server only and serves the app at `http://localhost:5173/`.
+If you need to run the Electron shell, use:
+
+```bash
+pnpm run dev:electron
+```
+
+> **Note:** Running the Electron shell requires the system dependencies for Electron (e.g. libatk / FUSE on Linux). If they are
+> missing the browser-only dev server continues to work without them.
 
 ### Building
 
@@ -134,7 +142,8 @@ subtitle-composer/
 
 ### Scripts
 
-- `pnpm dev` - Start development server
+- `pnpm dev` - Start the Vite web development server
+- `pnpm run dev:electron` - Start Vite and Electron together
 - `pnpm build` - Build for production
 - `pnpm lint` - Run ESLint
 - `pnpm typecheck` - Run TypeScript type checking

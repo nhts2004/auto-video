@@ -1,10 +1,121 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { CANVAS_BACKGROUND_PATTERN } from '../../core/constants'
+import type { AssetDragKind } from '../../lib/dragDrop'
+import { readAssetDragData } from '../../lib/dragDrop'
+import { placeAssetOnTimeline } from '../../lib/placeAsset'
 import { useProjectStore } from '../../state/useProjectStore'
 import { usePlaybackStore } from '../../state/usePlaybackStore'
 import MoveableOverlay from './MoveableOverlay'
 
 export default function CanvasStage() {
-  const { project, selectedClipIds, getClipsAtTime } = useProjectStore()
-  const { currentTimeMs } = usePlaybackStore()
+  const {
+    project,
+    selectedClipIds,
+    getClipsAtTime,
+    getAssetById,
+    appendClipToTrack,
+    selectClip,
+    updateClip,
+    getClipById,
+  } = useProjectStore()
+  const { currentTimeMs, durationMs, setDuration } = usePlaybackStore()
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const clipRefs = useRef(new Map<string, HTMLDivElement>())
+  const [moveableTarget, setMoveableTarget] = useState<HTMLElement | null>(null)
+  const [hoveredAsset, setHoveredAsset] = useState<AssetDragKind | null>(null)
+
+  const activeClips = project ? getClipsAtTime(currentTimeMs) : []
+  const selectedClip = selectedClipIds.length === 1 ?
+    getClipById(selectedClipIds[0]) : null
+
+  const scaleX = project ? project.output.width / project.baseWidth : 1
+  const scaleY = project ? project.output.height / project.baseHeight : 1
+  const stageScale = Math.min(scaleX, scaleY)
+
+  useEffect(() => {
+    if (!selectedClip) {
+      setMoveableTarget(null)
+      return
+    }
+
+    const target = clipRefs.current.get(selectedClip.id) ?? null
+    setMoveableTarget(target)
+  }, [selectedClip])
+
+  const commitDuration = useCallback((endMs: number) => {
+    setDuration(Math.max(endMs, durationMs))
+  }, [durationMs, setDuration])
+
+  const registerClipRef = useCallback((clipId: string) => (node: HTMLDivElement | null) => {
+    if (node) {
+      clipRefs.current.set(clipId, node)
+    } else {
+      clipRefs.current.delete(clipId)
+    }
+  }, [])
+
+  const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    const payload = readAssetDragData(event)
+    if (!payload || payload.assetKind === 'audio') return
+
+    event.preventDefault()
+    setHoveredAsset(payload.assetKind)
+    event.dataTransfer.dropEffect = 'copy'
+  }
+
+  const handleDragLeave = () => {
+    setHoveredAsset(null)
+  }
+
+  const handleDrop = async (event: React.DragEvent<HTMLDivElement>) => {
+    const payload = readAssetDragData(event)
+    setHoveredAsset(null)
+    if (!payload || payload.assetKind === 'audio') return
+
+    event.preventDefault()
+
+    if (!project) return
+
+    const asset = getAssetById(payload.assetKind, payload.assetId)
+    if (!asset) return
+
+    const placement = await placeAssetOnTimeline({
+      project,
+      asset,
+      assetKind: payload.assetKind,
+      startMs: currentTimeMs,
+      appendClip: appendClipToTrack,
+      selectClip,
+    })
+
+    if (!placement) return
+
+    commitDuration(placement.endMs)
+
+    if (payload.assetKind === 'image') {
+      const bounds = stageRef.current?.getBoundingClientRect()
+      if (!bounds) return
+
+      const relativeX = (event.clientX - bounds.left) / stageScale
+      const relativeY = (event.clientY - bounds.top) / stageScale
+      const translateX = relativeX - 150
+      const translateY = relativeY - 100
+
+      updateClip(placement.clipId, {
+        transform: { matrix: [1, 0, 0, 1, translateX, translateY] },
+      })
+    }
+  }
+
+  const handleSelectClip = (clipId: string) => {
+    selectClip(clipId)
+  }
+
+  const handleTransform = (clipId: string, matrix: number[]) => {
+    updateClip(clipId, { transform: { matrix: matrix as [number, number, number, number, number, number] } })
+  }
+
+  const moveableClip = selectedClip && selectedClip.type !== 'audio' ? selectedClip : null
 
   if (!project) {
     return (
@@ -17,33 +128,37 @@ export default function CanvasStage() {
     )
   }
 
-  const activeClips = getClipsAtTime(currentTimeMs)
-  const selectedClip = selectedClipIds.length === 1 ? 
-    activeClips.find(clip => clip.id === selectedClipIds[0]) : null
-
-  // Calculate scale factor for responsive design
-  const scaleX = project.output.width / project.baseWidth
-  const scaleY = project.output.height / project.baseHeight
-
   return (
-    <div className="h-full relative bg-gray-100 overflow-hidden">
+    <div className="h-full relative bg-slate-900 overflow-hidden">
       {/* Canvas Container */}
-      <div 
-        className="relative mx-auto bg-white shadow-lg"
+      <div
+        ref={stageRef}
+        className="relative mx-auto bg-white shadow-2xl rounded-lg border border-slate-800"
         style={{
           width: project.baseWidth,
           height: project.baseHeight,
-          transform: `scale(${Math.min(scaleX, scaleY)})`,
-          transformOrigin: 'center center'
+          transform: `scale(${stageScale})`,
+          transformOrigin: 'center center',
+          backgroundImage: CANVAS_BACKGROUND_PATTERN,
+          backgroundSize: '40px 40px',
+          backgroundColor: '#0f172a',
         }}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
       >
+        {hoveredAsset && (
+          <div className="absolute inset-0 rounded-lg border-2 border-dashed border-primary-400 bg-primary-500/10 pointer-events-none" />
+        )}
         {/* Active Clips */}
         {activeClips.map((clip) => {
           if (clip.type === 'text') {
             return (
               <div
                 key={clip.id}
-                className={`absolute cursor-pointer ${
+                ref={registerClipRef(clip.id)}
+                data-clip-id={clip.id}
+                className={`absolute cursor-pointer transition-all duration-150 ${
                   selectedClipIds.includes(clip.id) ? 'ring-2 ring-primary-500' : ''
                 }`}
                 style={{
@@ -62,10 +177,7 @@ export default function CanvasStage() {
                     ? `${clip.style.stroke.width}px ${clip.style.stroke.color}`
                     : 'none'
                 }}
-                onClick={() => {
-                  // TODO: Select clip
-                  console.log('Select clip:', clip.id)
-                }}
+                onClick={() => handleSelectClip(clip.id)}
               >
                 {clip.text}
               </div>
@@ -76,18 +188,17 @@ export default function CanvasStage() {
             return (
               <div
                 key={clip.id}
-                className={`absolute cursor-pointer ${
+                ref={registerClipRef(clip.id)}
+                data-clip-id={clip.id}
+                className={`absolute cursor-pointer shadow-lg transition-all duration-150 ${
                   selectedClipIds.includes(clip.id) ? 'ring-2 ring-primary-500' : ''
                 }`}
                 style={{
                   transform: `matrix(${clip.transform.matrix.join(',')})`,
-                  width: 200, // Default width
-                  height: 200, // Default height
+                  width: 300,
+                  height: 200,
                 }}
-                onClick={() => {
-                  // TODO: Select clip
-                  console.log('Select clip:', clip.id)
-                }}
+                onClick={() => handleSelectClip(clip.id)}
               >
                 <img
                   src={clip.src}
@@ -105,18 +216,22 @@ export default function CanvasStage() {
         })}
 
         {/* Moveable Overlay for selected clip */}
-        {selectedClip && (
-          <MoveableOverlay clip={selectedClip} />
+        {moveableClip && (
+          <MoveableOverlay
+            clip={moveableClip}
+            target={moveableTarget}
+            onTransform={(matrix) => handleTransform(moveableClip.id, matrix)}
+          />
         )}
       </div>
 
       {/* Canvas Info */}
-      <div className="absolute top-4 left-4 bg-black bg-opacity-75 text-white text-xs px-2 py-1 rounded">
+      <div className="absolute top-4 left-4 bg-slate-900/80 backdrop-blur text-white text-xs px-3 py-1 rounded-full shadow-lg">
         {project.baseWidth} × {project.baseHeight} • {project.fps}fps
       </div>
 
       {/* Time Display */}
-      <div className="absolute top-4 right-4 bg-black bg-opacity-75 text-white text-xs px-2 py-1 rounded">
+      <div className="absolute top-4 right-4 bg-slate-900/80 backdrop-blur text-white text-xs px-3 py-1 rounded-full shadow-lg">
         {Math.floor(currentTimeMs / 1000)}s
       </div>
 
